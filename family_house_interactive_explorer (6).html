@@ -1,0 +1,2122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Family House Interactive Explorer</title>
+  <style>
+    /* ==========================================================================
+       BASE RESET & FULL-VIEWPORT LAYOUT
+       ========================================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: #f6f1e7;
+      color: #2d3142;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* ==========================================================================
+       FIXED TOP BAR: FAMILY DOCK & RESET BUTTON
+       ========================================================================== */
+    .sticky-header {
+      flex-shrink: 0;
+      width: 100%;
+      background: #fffdf9;
+      border-bottom: 3px solid #e5dec9;
+      box-shadow: 0 4px 14px rgba(45, 49, 66, 0.08);
+      padding: 10px 16px;
+      z-index: 60;
+      transition: background-color 0.18s ease, border-color 0.18s ease;
+    }
+
+    .sticky-header.return-drop-hover {
+      background: #fff1ed;
+      border-bottom-color: #e76f51;
+    }
+
+    .header-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .family-dock {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      flex: 1;
+      min-width: 0;
+      overflow-x: auto;
+      padding: 2px 4px;
+      scrollbar-width: none;
+    }
+
+    .family-dock::-webkit-scrollbar {
+      display: none;
+    }
+
+    .family-card {
+      flex-shrink: 0;
+      width: 76px;
+      min-height: 76px;
+      padding: 6px;
+      border-radius: 16px;
+      background: #ffffff;
+      border: 3px solid #e5dec9;
+      box-shadow: 0 4px 10px rgba(45, 49, 66, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+      touch-action: none;
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease, background-color 0.16s ease;
+    }
+
+    .family-card:hover {
+      transform: translateY(-3px);
+      border-color: #8ecae6;
+      box-shadow: 0 6px 14px rgba(78, 168, 222, 0.22);
+    }
+
+    .family-card:active {
+      cursor: grabbing;
+    }
+
+    .family-card.in-room {
+      opacity: 0.48;
+      border-style: dashed;
+      background: #f8f5ee;
+    }
+
+    .family-card.selected {
+      opacity: 1;
+      border-style: solid;
+      border-color: #4ea8de;
+      background: #eef8ff;
+      transform: translateY(-4px) scale(1.06);
+      box-shadow: 0 0 0 4px rgba(78, 168, 222, 0.28), 0 8px 16px rgba(78, 168, 222, 0.22);
+    }
+
+    .avatar-wrap {
+      width: 58px;
+      height: 58px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .avatar-wrap svg {
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    .utility-controls {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-util {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 10px 16px;
+      min-height: 44px;
+      border-radius: 14px;
+      border: 2px solid #e76f51;
+      background: #fff5f2;
+      color: #c8553d;
+      font-family: inherit;
+      font-size: 0.92rem;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 3px 8px rgba(231, 111, 81, 0.14);
+      transition: transform 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+    }
+
+    .btn-util:hover {
+      background: #ffe8e1;
+      transform: translateY(-2px);
+      box-shadow: 0 5px 12px rgba(231, 111, 81, 0.22);
+    }
+
+    .btn-util:active {
+      transform: scale(0.96);
+    }
+
+    /* ==========================================================================
+       HORIZONTALLY SCROLLABLE HOUSE STAGE & NAVIGATION ARROWS
+       ========================================================================== */
+    .stage-wrapper {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      overflow: hidden;
+      display: flex;
+      align-items: stretch;
+      background: #efe8dc;
+    }
+
+    .rooms-scroller {
+      display: flex;
+      flex-direction: row;
+      align-items: stretch;
+      width: 100%;
+      height: 100%;
+      overflow-x: auto;
+      overflow-y: hidden;
+      scroll-snap-type: x mandatory;
+      scroll-behavior: smooth;
+      gap: 18px;
+      padding: 14px 4% 16px;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-color: #c9bfa9 transparent;
+      scrollbar-width: thin;
+    }
+
+    .rooms-scroller.dragging-autoscroll {
+      scroll-snap-type: none;
+      scroll-behavior: auto;
+    }
+
+    .rooms-scroller::-webkit-scrollbar {
+      height: 10px;
+    }
+
+    .rooms-scroller::-webkit-scrollbar-track {
+      background: rgba(201, 191, 169, 0.22);
+      border-radius: 999px;
+    }
+
+    .rooms-scroller::-webkit-scrollbar-thumb {
+      background: #c9bfa9;
+      border-radius: 999px;
+      border: 2px solid transparent;
+      background-clip: content-box;
+    }
+
+    .rooms-scroller::-webkit-scrollbar-thumb:hover {
+      background: #a99d85;
+      background-clip: content-box;
+    }
+
+    .room-section {
+      position: relative;
+      flex: 0 0 92%;
+      height: 100%;
+      scroll-snap-align: center;
+      border-radius: 24px;
+      overflow: hidden;
+      border: 4px solid #dfd6c5;
+      background: #ffffff;
+      box-shadow: 0 10px 26px rgba(45, 49, 66, 0.12);
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .room-section.target-ready {
+      cursor: crosshair;
+      border-color: #8ecae6;
+    }
+
+    .room-section.drag-over {
+      border-color: #4ea8de;
+      box-shadow: 0 0 0 4px rgba(78, 168, 222, 0.34), 0 12px 30px rgba(45, 49, 66, 0.16);
+    }
+
+    .room-bg-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      pointer-events: none;
+    }
+
+    .scroll-arrow-btn {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 45;
+      width: 50px;
+      height: 74px;
+      border-radius: 18px;
+      border: 3px solid #e5dec9;
+      background: rgba(255, 253, 249, 0.92);
+      color: #2d3142;
+      font-size: 1.45rem;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(45, 49, 66, 0.18);
+      transition: transform 0.15s ease, background-color 0.15s ease, opacity 0.18s ease;
+    }
+
+    .scroll-arrow-left {
+      left: 14px;
+    }
+
+    .scroll-arrow-right {
+      right: 14px;
+    }
+
+    .scroll-arrow-btn:hover:not(:disabled) {
+      background: #ffffff;
+      transform: translateY(-50%) scale(1.06);
+    }
+
+    .scroll-arrow-btn:active:not(:disabled) {
+      transform: translateY(-50%) scale(0.95);
+    }
+
+    .scroll-arrow-btn:disabled {
+      opacity: 0.24;
+      cursor: default;
+      pointer-events: none;
+    }
+
+    /* ==========================================================================
+       FREE-PLACEMENT PLAY LAYER & CHARACTER CONTROLS
+       ========================================================================== */
+    .room-play-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 30;
+      pointer-events: none;
+    }
+
+    .standing-figure {
+      position: absolute;
+      pointer-events: auto;
+      width: clamp(66px, 11vw, 116px);
+      height: clamp(104px, 28vh, 180px);
+      transform: translate(-50%, -50%);
+      cursor: grab;
+      user-select: none;
+      touch-action: none;
+      transition: opacity 0.16s ease;
+    }
+
+    .standing-figure.dragging-source {
+      opacity: 0.3;
+    }
+
+    .standing-figure-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      transition: transform 0.18s ease, filter 0.18s ease;
+    }
+
+    .standing-figure-inner.pop-in {
+      animation: popIn 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    @keyframes popIn {
+      0% {
+        opacity: 0;
+        transform: scale(0.6) translateY(16px);
+      }
+      100% {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+      }
+    }
+
+    .standing-figure:hover .standing-figure-inner {
+      transform: translateY(-4px) scale(1.03);
+    }
+
+    .standing-figure:active {
+      cursor: grabbing;
+    }
+
+    .standing-figure.selected .standing-figure-inner {
+      filter: drop-shadow(0 0 8px rgba(78, 168, 222, 0.95));
+      transform: translateY(-6px) scale(1.05);
+    }
+
+    .standing-svg-box {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .standing-svg-box svg {
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    /* Floating Mini Return Button */
+    .figure-actions {
+      position: absolute;
+      top: -16px;
+      left: 50%;
+      transform: translateX(-50%) scale(0.92);
+      display: flex;
+      align-items: center;
+      padding: 4px;
+      background: rgba(255, 253, 249, 0.96);
+      border: 2px solid #e5dec9;
+      border-radius: 999px;
+      box-shadow: 0 6px 16px rgba(45, 49, 66, 0.22);
+      z-index: 45;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+
+    .standing-figure:hover .figure-actions,
+    .standing-figure.selected .figure-actions {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(-50%) scale(1);
+    }
+
+    .btn-fig-action {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: none;
+      color: #ffffff;
+      font-size: 0.86rem;
+      font-weight: 900;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.18);
+      transition: transform 0.14s ease, filter 0.14s ease;
+    }
+
+    .btn-fig-action:hover {
+      transform: scale(1.14);
+      filter: brightness(1.06);
+    }
+
+    .btn-fig-action:active {
+      transform: scale(0.94);
+    }
+
+    .btn-fig-return {
+      background: #e76f51;
+    }
+
+    /* ==========================================================================
+       CUSTOM FLOATING DRAG GHOST (FOR TOUCH, PEN & MOUSE POINTER DRAGGING)
+       ========================================================================== */
+    .drag-ghost {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 96px;
+      height: 136px;
+      pointer-events: none;
+      z-index: 9999;
+      transform: translate(-50%, -50%) scale(1.06);
+      filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.28));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .drag-ghost svg {
+      width: 88px;
+      height: 126px;
+      overflow: visible;
+    }
+
+    /* ==========================================================================
+       RESPONSIVE BREAKPOINTS (TABLET & MOBILE)
+       ========================================================================== */
+    @media (max-width: 960px) {
+      .family-card {
+        width: 66px;
+        min-height: 66px;
+      }
+      .avatar-wrap {
+        width: 50px;
+        height: 50px;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .sticky-header {
+        padding: 6px 8px 8px;
+      }
+      .family-dock {
+        gap: 5px;
+      }
+      .family-card {
+        width: 50px;
+        min-height: 50px;
+        padding: 4px;
+        border-radius: 10px;
+      }
+      .avatar-wrap {
+        width: 40px;
+        height: 40px;
+      }
+      .btn-util {
+        padding: 6px 9px;
+        min-height: 36px;
+        font-size: 0.75rem;
+      }
+      .scroll-arrow-btn {
+        width: 40px;
+        height: 58px;
+        font-size: 1.25rem;
+      }
+      .scroll-arrow-left {
+        left: 6px;
+      }
+      .scroll-arrow-right {
+        right: 6px;
+      }
+      .standing-figure {
+        width: clamp(54px, 16vw, 84px);
+        height: clamp(86px, 24vh, 134px);
+      }
+      .figure-actions {
+        top: -20px;
+        gap: 3px;
+        padding: 3px;
+      }
+      .btn-fig-action {
+        width: 24px;
+        height: 24px;
+        font-size: 0.76rem;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ========================================================================
+       FIXED TOP BAR: FAMILY MEMBER ICONS & RESET CONTROL
+       ======================================================================== -->
+  <header class="sticky-header" id="stickyHeader">
+    <div class="header-inner">
+      <!-- 6 Family Member Cards rendered via JS -->
+      <div class="family-dock" id="familyDock" role="toolbar" aria-label="Family Members"></div>
+
+      <!-- Utility Controls: Reset -->
+      <div class="utility-controls">
+        <button type="button" class="btn-util btn-reset" id="btnReset" title="Return all family members to the top bar">
+          <span>↺</span> Reset
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ========================================================================
+       HORIZONTALLY SCROLLABLE HOUSE STAGE (5 ILLUSTRATED FLAT-2D ROOMS)
+       ======================================================================== -->
+  <main class="stage-wrapper" id="stageWrapper">
+    <!-- Floating Left & Right Scroll Buttons -->
+    <button type="button" class="scroll-arrow-btn scroll-arrow-left" id="btnScrollLeft" aria-label="Scroll to previous room" title="Previous Room">
+      ◀
+    </button>
+    <button type="button" class="scroll-arrow-btn scroll-arrow-right" id="btnScrollRight" aria-label="Scroll to next room" title="Next Room">
+      ▶
+    </button>
+
+    <!-- Continuous Horizontally Scrollable Room Track -->
+    <div class="rooms-scroller" id="roomsScroller" role="region" aria-label="Scrollable House Rooms">
+
+      <!-- ====================================================================
+           1. KITCHEN
+           ==================================================================== -->
+      <section class="room-section" id="room-kitchen" data-room-id="kitchen" aria-label="Kitchen">
+        <svg class="room-bg-svg" viewBox="0 0 1200 420" preserveAspectRatio="none" aria-hidden="true">
+          <!-- Pastel Mint Wall -->
+          <rect x="0" y="0" width="1200" height="315" fill="#eef8f2" />
+          <!-- Backsplash Tile Band -->
+          <rect x="0" y="150" width="1200" height="65" fill="#ffffff" opacity="0.78" />
+          <line x1="0" y1="182" x2="1200" y2="182" stroke="#d8e2dc" stroke-width="2" />
+          <!-- Checkered Pastel Tile Floor -->
+          <rect x="0" y="315" width="1200" height="105" fill="#f8edeb" />
+          <line x1="0" y1="315" x2="1200" y2="315" stroke="#c9ada7" stroke-width="4" />
+          <g fill="#e8d8d5">
+            <rect x="0" y="317" width="120" height="50" />
+            <rect x="240" y="317" width="120" height="50" />
+            <rect x="480" y="317" width="120" height="50" />
+            <rect x="720" y="317" width="120" height="50" />
+            <rect x="960" y="317" width="120" height="50" />
+            <rect x="120" y="367" width="120" height="53" />
+            <rect x="360" y="367" width="120" height="53" />
+            <rect x="600" y="367" width="120" height="53" />
+            <rect x="840" y="367" width="120" height="53" />
+            <rect x="1080" y="367" width="120" height="53" />
+          </g>
+
+          <!-- Refrigerator on Left -->
+          <g transform="translate(75, 65)">
+            <rect x="0" y="0" width="138" height="250" rx="16" fill="#a8dadc" stroke="#7fb7be" stroke-width="4" />
+            <line x1="0" y1="88" x2="138" y2="88" stroke="#7fb7be" stroke-width="4" />
+            <rect x="114" y="30" width="8" height="38" rx="4" fill="#ffffff" />
+            <rect x="114" y="108" width="8" height="62" rx="4" fill="#ffffff" />
+            <circle cx="34" cy="38" r="7" fill="#f4a261" />
+            <rect x="52" y="30" width="22" height="26" rx="2" fill="#fffdf9" />
+          </g>
+
+          <!-- Upper Left Kitchen Cabinets -->
+          <g transform="translate(245, 36)">
+            <rect x="0" y="0" width="225" height="96" rx="10" fill="#f4d58d" stroke="#d4a373" stroke-width="3" />
+            <line x1="112" y1="0" x2="112" y2="96" stroke="#d4a373" stroke-width="3" />
+            <circle cx="98" cy="52" r="5" fill="#9c6644" />
+            <circle cx="126" cy="52" r="5" fill="#9c6644" />
+          </g>
+
+          <!-- Range Hood above Stove -->
+          <g transform="translate(525, 0)">
+            <rect x="42" y="0" width="56" height="62" fill="#cbd5e1" />
+            <polygon points="10,98 130,98 104,60 36,60" fill="#e2e8f0" stroke="#94a3b8" stroke-width="3" />
+          </g>
+
+          <!-- Window above Sink on Right -->
+          <g transform="translate(730, 36)">
+            <rect x="0" y="0" width="165" height="110" rx="10" fill="#bce0fd" stroke="#ffffff" stroke-width="7" />
+            <circle cx="128" cy="30" r="14" fill="#ffe66d" />
+            <line x1="82" y1="0" x2="82" y2="110" stroke="#ffffff" stroke-width="5" />
+            <line x1="0" y1="55" x2="165" y2="55" stroke="#ffffff" stroke-width="5" />
+          </g>
+
+          <!-- Upper Right Cabinet -->
+          <g transform="translate(930, 36)">
+            <rect x="0" y="0" width="185" height="96" rx="10" fill="#f4d58d" stroke="#d4a373" stroke-width="3" />
+            <line x1="92" y1="0" x2="92" y2="96" stroke="#d4a373" stroke-width="3" />
+            <circle cx="78" cy="52" r="5" fill="#9c6644" />
+            <circle cx="106" cy="52" r="5" fill="#9c6644" />
+          </g>
+
+          <!-- Lower Countertop, Stove with Pot, Sink & Fruit Bowl -->
+          <g transform="translate(240, 200)">
+            <!-- Left Counter Base with Fruit Bowl -->
+            <rect x="0" y="10" width="275" height="105" rx="6" fill="#faedcd" stroke="#d4a373" stroke-width="3" />
+            <rect x="-6" y="0" width="286" height="14" rx="5" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
+            <!-- Fruit Bowl on Counter -->
+            <path d="M95,-2 Q132,22 170,-2 Z" fill="#4ea8de" />
+            <circle cx="116" cy="-7" r="9" fill="#e76f51" />
+            <circle cx="132" cy="-10" r="10" fill="#ffd166" />
+            <circle cx="148" cy="-7" r="9" fill="#52b788" />
+
+            <!-- Stove & Oven with Cooking Pot -->
+            <g transform="translate(282, 0)">
+              <rect x="0" y="0" width="146" height="115" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="3" />
+              <rect x="20" y="36" width="106" height="60" rx="8" fill="#334155" />
+              <rect x="26" y="25" width="94" height="5" rx="2" fill="#94a3b8" />
+              <circle cx="28" cy="14" r="5" fill="#64748b" />
+              <circle cx="52" cy="14" r="5" fill="#64748b" />
+              <circle cx="94" cy="14" r="5" fill="#64748b" />
+              <circle cx="118" cy="14" r="5" fill="#64748b" />
+              <!-- Cooking Pot on Burner -->
+              <rect x="42" y="-22" width="52" height="22" rx="4" fill="#e76f51" />
+              <rect x="38" y="-27" width="60" height="6" rx="3" fill="#cbd5e1" />
+              <rect x="62" y="-32" width="12" height="5" rx="2" fill="#64748b" />
+              <path d="M55,-38 Q50,-48 56,-56 M75,-38 Q70,-48 76,-56" fill="none" stroke="#94a3b8" stroke-width="2.5" stroke-linecap="round" opacity="0.65" />
+            </g>
+
+            <!-- Right Counter Base with Sink under Window -->
+            <rect x="434" y="10" width="445" height="105" rx="6" fill="#faedcd" stroke="#d4a373" stroke-width="3" />
+            <rect x="430" y="0" width="454" height="14" rx="5" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
+            <!-- Sink Basin & Faucet -->
+            <path d="M565,0 L565,-26 Q565,-38 578,-38 Q590,-38 590,-24" fill="none" stroke="#94a3b8" stroke-width="6" stroke-linecap="round" />
+            <rect x="530" y="-4" width="88" height="8" rx="3" fill="#94a3b8" />
+            <!-- Cookie Jar -->
+            <rect x="745" y="-28" width="32" height="28" rx="8" fill="#bde0fe" />
+            <rect x="751" y="-34" width="20" height="6" rx="3" fill="#ffafcc" />
+          </g>
+        </svg>
+
+        <div class="room-play-layer" id="zone-kitchen"></div>
+      </section>
+
+      <!-- ====================================================================
+           2. BEDROOM
+           ==================================================================== -->
+      <section class="room-section" id="room-bedroom" data-room-id="bedroom" aria-label="Bedroom">
+        <svg class="room-bg-svg" viewBox="0 0 1200 420" preserveAspectRatio="none" aria-hidden="true">
+          <!-- Soft Lavender Wall -->
+          <rect x="0" y="0" width="1200" height="315" fill="#f3effa" />
+          <g fill="#dcd0f2">
+            <circle cx="140" cy="60" r="4" />
+            <circle cx="330" cy="48" r="5" />
+            <circle cx="840" cy="58" r="4" />
+            <circle cx="1070" cy="70" r="5" />
+          </g>
+          <!-- Cozy Carpet Floor -->
+          <rect x="0" y="315" width="1200" height="105" fill="#e2d9f3" />
+          <line x1="0" y1="315" x2="1200" y2="315" stroke="#b8a9d9" stroke-width="4" />
+
+          <!-- Curtained Window on Left -->
+          <g transform="translate(85, 52)">
+            <rect x="0" y="0" width="160" height="145" rx="12" fill="#a2d2ff" stroke="#ffffff" stroke-width="8" />
+            <circle cx="112" cy="36" r="15" fill="#ffe66d" />
+            <circle cx="119" cy="32" r="12" fill="#a2d2ff" />
+            <circle cx="45" cy="42" r="3" fill="#ffffff" />
+            <circle cx="64" cy="28" r="2.5" fill="#ffffff" />
+            <line x1="80" y1="0" x2="80" y2="145" stroke="#ffffff" stroke-width="6" />
+            <line x1="0" y1="72" x2="160" y2="72" stroke="#ffffff" stroke-width="6" />
+            <!-- Curtains -->
+            <path d="M-12,-4 Q20,70 -6,155 L-22,155 L-22,-4 Z" fill="#ffafcc" />
+            <path d="M172,-4 Q140,70 166,155 L182,155 L182,-4 Z" fill="#ffafcc" />
+          </g>
+
+          <!-- Nightstand with Lamp & Alarm Clock -->
+          <g transform="translate(300, 226)">
+            <rect x="0" y="10" width="90" height="79" rx="8" fill="#d4a373" stroke="#9c6644" stroke-width="2.5" />
+            <rect x="-4" y="4" width="98" height="10" rx="4" fill="#faedcd" />
+            <circle cx="45" cy="48" r="5" fill="#9c6644" />
+            <!-- Lamp -->
+            <rect x="24" y="-14" width="9" height="18" fill="#ffffff" />
+            <polygon points="8,-14 50,-14 40,-42 18,-42" fill="#ffd166" />
+            <!-- Alarm Clock -->
+            <circle cx="68" cy="-8" r="11" fill="#ffffff" stroke="#e76f51" stroke-width="3" />
+            <line x1="68" y1="-8" x2="68" y2="-14" stroke="#2d3142" stroke-width="2" />
+            <line x1="68" y1="-8" x2="73" y2="-8" stroke="#2d3142" stroke-width="2" />
+          </g>
+
+          <!-- Cozy Bed with Pillows & Striped Blanket -->
+          <g transform="translate(415, 148)">
+            <rect x="0" y="0" width="340" height="115" rx="18" fill="#b08968" stroke="#7f5539" stroke-width="4" />
+            <!-- Pillows -->
+            <rect x="26" y="48" width="132" height="46" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
+            <rect x="182" y="48" width="132" height="46" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
+            <!-- Mattress & Striped Blanket -->
+            <rect x="-8" y="86" width="356" height="72" rx="14" fill="#bde0fe" stroke="#8ecae6" stroke-width="3" />
+            <rect x="-8" y="86" width="356" height="18" rx="6" fill="#ffafcc" />
+            <rect x="-8" y="114" width="356" height="12" fill="#ffd166" />
+            <!-- Footboard -->
+            <rect x="-12" y="136" width="364" height="32" rx="10" fill="#9c6644" />
+          </g>
+
+          <!-- Tall Wooden Wardrobe on Right -->
+          <g transform="translate(865, 65)">
+            <rect x="0" y="0" width="215" height="250" rx="12" fill="#d4a373" stroke="#9c6644" stroke-width="4" />
+            <rect x="-6" y="-6" width="227" height="14" rx="6" fill="#b08968" stroke="#9c6644" stroke-width="3" />
+            <line x1="107" y1="8" x2="107" y2="210" stroke="#9c6644" stroke-width="3" />
+            <line x1="0" y1="210" x2="215" y2="210" stroke="#9c6644" stroke-width="3" />
+            <circle cx="94" cy="115" r="5" fill="#7f5539" />
+            <circle cx="120" cy="115" r="5" fill="#7f5539" />
+            <circle cx="107" cy="230" r="5" fill="#7f5539" />
+          </g>
+
+          <!-- Soft Oval Bedroom Rug -->
+          <ellipse cx="585" cy="364" rx="280" ry="30" fill="#ffafcc" opacity="0.65" stroke="#f28482" stroke-width="3" />
+        </svg>
+
+        <div class="room-play-layer" id="zone-bedroom"></div>
+      </section>
+
+      <!-- ====================================================================
+           3. BATHROOM
+           ==================================================================== -->
+      <section class="room-section" id="room-bathroom" data-room-id="bathroom" aria-label="Bathroom">
+        <svg class="room-bg-svg" viewBox="0 0 1200 420" preserveAspectRatio="none" aria-hidden="true">
+          <!-- Soft Spa Blue Wall -->
+          <rect x="0" y="0" width="1200" height="315" fill="#e8f6f8" />
+          <rect x="0" y="160" width="1200" height="155" fill="#d4eff4" />
+          <line x1="0" y1="160" x2="1200" y2="160" stroke="#90d5e0" stroke-width="5" />
+          <line x1="0" y1="210" x2="1200" y2="210" stroke="#bce6ed" stroke-width="2" />
+          <line x1="0" y1="260" x2="1200" y2="260" stroke="#bce6ed" stroke-width="2" />
+          <!-- Clean Pastel Tile Floor -->
+          <rect x="0" y="315" width="1200" height="105" fill="#cbe8ed" />
+          <line x1="0" y1="315" x2="1200" y2="315" stroke="#7ec4cf" stroke-width="4" />
+
+          <!-- Bathtub with Shower Curtain & Bubbles -->
+          <g transform="translate(70, 175)">
+            <!-- Shower Curtain Rod & Pastel Curtain -->
+            <line x1="0" y1="-95" x2="305" y2="-95" stroke="#94a3b8" stroke-width="6" stroke-linecap="round" />
+            <path d="M12,-92 L95,-92 L85,35 L8,35 Z" fill="#ffafcc" opacity="0.88" stroke="#f28482" stroke-width="2" />
+            <!-- Shower Head -->
+            <path d="M265,35 L265,-75 Q265,-90 245,-90 L232,-80" fill="none" stroke="#94a3b8" stroke-width="6" stroke-linecap="round" />
+            <!-- Fluffy Soap Bubbles & Rubber Duck -->
+            <circle cx="115" cy="30" r="18" fill="#ffffff" />
+            <circle cx="145" cy="24" r="22" fill="#ffffff" />
+            <circle cx="176" cy="30" r="17" fill="#ffffff" />
+            <circle cx="215" cy="24" r="11" fill="#ffd166" />
+            <circle cx="223" cy="14" r="7" fill="#ffd166" />
+            <polygon points="229,14 236,16 229,18" fill="#f4a261" />
+            <!-- Tub Body -->
+            <path d="M10,36 L295,36 L278,124 Q274,138 258,138 L46,138 Q30,138 26,124 Z" fill="#ffffff" stroke="#94a3b8" stroke-width="3" />
+            <rect x="2" y="30" width="302" height="12" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-width="2.5" />
+            <circle cx="48" cy="140" r="7" fill="#94a3b8" />
+            <circle cx="256" cy="140" r="7" fill="#94a3b8" />
+          </g>
+
+          <!-- Fluffy Bath Mat -->
+          <rect x="115" y="338" width="220" height="38" rx="18" fill="#ffafcc" stroke="#f28482" stroke-width="3" />
+
+          <!-- Vanity Sink & Round Mirror -->
+          <g transform="translate(505, 48)">
+            <circle cx="95" cy="68" r="58" fill="#e0fbfc" stroke="#ffffff" stroke-width="8" />
+            <line x1="68" y1="45" x2="92" y2="69" stroke="#ffffff" stroke-width="4" stroke-linecap="round" />
+            <line x1="82" y1="39" x2="100" y2="57" stroke="#ffffff" stroke-width="3" stroke-linecap="round" />
+            <path d="M95,158 L95,138 Q95,130 104,130" fill="none" stroke="#94a3b8" stroke-width="5" stroke-linecap="round" />
+            <rect x="132" y="142" width="16" height="16" rx="4" fill="#84a59d" />
+            <rect x="18" y="158" width="154" height="12" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
+            <rect x="26" y="170" width="138" height="98" rx="8" fill="#a8dadc" stroke="#7fb7be" stroke-width="3" />
+            <line x1="95" y1="170" x2="95" y2="268" stroke="#7fb7be" stroke-width="3" />
+          </g>
+
+          <!-- Towel Rack -->
+          <g transform="translate(765, 128)">
+            <rect x="0" y="0" width="120" height="8" rx="4" fill="#94a3b8" />
+            <rect x="16" y="4" width="38" height="72" rx="6" fill="#ffd166" />
+            <rect x="66" y="4" width="38" height="72" rx="6" fill="#ffafcc" />
+          </g>
+
+          <!-- Toilet on Right -->
+          <g transform="translate(955, 162)">
+            <rect x="14" y="0" width="68" height="68" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="3" />
+            <rect x="10" y="-4" width="76" height="10" rx="4" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
+            <path d="M12,70 L94,70 Q94,110 66,114 L66,152 L26,152 L26,114 Q12,106 12,70 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="3" />
+            <rect x="8" y="66" width="88" height="9" rx="4" fill="#e2e8f0" />
+          </g>
+        </svg>
+
+        <div class="room-play-layer" id="zone-bathroom"></div>
+      </section>
+
+      <!-- ====================================================================
+           4. DINING ROOM
+           ==================================================================== -->
+      <section class="room-section" id="room-dining-room" data-room-id="dining-room" aria-label="Dining Room">
+        <svg class="room-bg-svg" viewBox="0 0 1200 420" preserveAspectRatio="none" aria-hidden="true">
+          <!-- Soft Buttercream Wall -->
+          <rect x="0" y="0" width="1200" height="315" fill="#fff8e7" />
+          <rect x="0" y="225" width="1200" height="90" fill="#f7ebd2" />
+          <line x1="0" y1="225" x2="1200" y2="225" stroke="#e5d4b3" stroke-width="5" />
+          <!-- Light Oak Floor -->
+          <rect x="0" y="315" width="1200" height="105" fill="#e6ccb2" />
+          <line x1="0" y1="315" x2="1200" y2="315" stroke="#b08968" stroke-width="4" />
+
+          <!-- Framed Art on Left Wall -->
+          <g transform="translate(115, 62)">
+            <rect x="0" y="0" width="165" height="115" rx="10" fill="#8d5b4c" />
+            <rect x="12" y="12" width="141" height="91" rx="4" fill="#d8f3dc" />
+            <circle cx="54" cy="44" r="16" fill="#ffd166" />
+            <polygon points="20,103 78,42 135,103" fill="#52b788" />
+          </g>
+
+          <!-- Hanging Pendant Lamp over Table -->
+          <g transform="translate(600, 0)">
+            <line x1="0" y1="0" x2="0" y2="78" stroke="#5c6378" stroke-width="4" />
+            <path d="M-58,116 Q0,62 58,116 Z" fill="#f4a261" stroke="#e76f51" stroke-width="3" />
+            <circle cx="0" cy="119" r="12" fill="#ffe66d" />
+          </g>
+
+          <!-- Sideboard on Right -->
+          <g transform="translate(915, 190)">
+            <rect x="0" y="10" width="195" height="115" rx="8" fill="#d4a373" stroke="#9c6644" stroke-width="3" />
+            <rect x="-8" y="0" width="211" height="14" rx="5" fill="#faedcd" />
+            <line x1="97" y1="14" x2="97" y2="125" stroke="#9c6644" stroke-width="3" />
+            <rect x="42" y="-26" width="22" height="26" rx="8" fill="#a8dadc" />
+            <circle cx="135" cy="-14" r="16" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
+          </g>
+
+          <!-- 4 Dining Chairs (2 Back Chairs + 2 Side Chairs) -->
+          <g transform="translate(465, 178)">
+            <rect x="0" y="0" width="58" height="65" rx="10" fill="#b08968" stroke="#9c6644" stroke-width="2" />
+          </g>
+          <g transform="translate(675, 178)">
+            <rect x="0" y="0" width="58" height="65" rx="10" fill="#b08968" stroke="#9c6644" stroke-width="2" />
+          </g>
+          <g transform="translate(360, 192)">
+            <rect x="0" y="0" width="16" height="124" rx="6" fill="#9c6644" />
+            <rect x="0" y="66" width="66" height="14" rx="6" fill="#b08968" />
+            <rect x="50" y="72" width="14" height="52" rx="5" fill="#9c6644" />
+          </g>
+          <g transform="translate(774, 192)">
+            <rect x="50" y="0" width="16" height="124" rx="6" fill="#9c6644" />
+            <rect x="0" y="66" width="66" height="14" rx="6" fill="#b08968" />
+            <rect x="2" y="72" width="14" height="52" rx="5" fill="#9c6644" />
+          </g>
+
+          <!-- Wooden Dining Table -->
+          <g transform="translate(415, 220)">
+            <rect x="45" y="16" width="18" height="80" rx="4" fill="#7f5539" />
+            <rect x="307" y="16" width="18" height="80" rx="4" fill="#7f5539" />
+            <rect x="0" y="0" width="370" height="18" rx="8" fill="#b08968" stroke="#7f5539" stroke-width="2" />
+            <path d="M150,-2 Q185,22 220,-2 Z" fill="#4ea8de" />
+            <circle cx="170" cy="-6" r="9" fill="#e76f51" />
+            <circle cx="186" cy="-9" r="10" fill="#ffd166" />
+            <circle cx="202" cy="-6" r="9" fill="#52b788" />
+          </g>
+        </svg>
+
+        <div class="room-play-layer" id="zone-dining-room"></div>
+      </section>
+
+      <!-- ====================================================================
+           5. LIVING ROOM
+           ==================================================================== -->
+      <section class="room-section" id="room-living-room" data-room-id="living-room" aria-label="Living Room">
+        <svg class="room-bg-svg" viewBox="0 0 1200 420" preserveAspectRatio="none" aria-hidden="true">
+          <!-- Warm Pastel Wall & Wainscoting -->
+          <rect x="0" y="0" width="1200" height="315" fill="#fdf3e7" />
+          <rect x="0" y="220" width="1200" height="95" fill="#f7e6d4" />
+          <rect x="0" y="216" width="1200" height="6" fill="#e6ccb2" />
+          <!-- Warm Hardwood Floor -->
+          <rect x="0" y="315" width="1200" height="105" fill="#ddb892" />
+          <line x1="0" y1="315" x2="1200" y2="315" stroke="#b08968" stroke-width="4" />
+
+          <!-- Bookshelf with Books & Plant on Left -->
+          <g transform="translate(80, 75)">
+            <rect x="0" y="0" width="175" height="240" rx="10" fill="#d4a373" stroke="#9c6644" stroke-width="4" />
+            <rect x="10" y="72" width="155" height="8" fill="#9c6644" />
+            <rect x="10" y="152" width="155" height="8" fill="#9c6644" />
+            <!-- Books -->
+            <rect x="22" y="26" width="18" height="46" rx="3" fill="#e76f51" />
+            <rect x="42" y="32" width="16" height="40" rx="3" fill="#4ea8de" />
+            <rect x="60" y="24" width="20" height="48" rx="3" fill="#52b788" />
+            <rect x="24" y="106" width="18" height="46" rx="3" fill="#ffafcc" />
+            <rect x="44" y="110" width="18" height="42" rx="3" fill="#ffd166" />
+            <!-- Potted Plant on Shelf -->
+            <rect x="115" y="128" width="32" height="24" rx="4" fill="#e07a5f" />
+            <circle cx="131" cy="116" r="14" fill="#52b788" />
+          </g>
+
+          <!-- Plush Sofa with Cushions -->
+          <g transform="translate(365, 182)">
+            <rect x="24" y="118" width="14" height="16" rx="4" fill="#7f5539" />
+            <rect x="382" y="118" width="14" height="16" rx="4" fill="#7f5539" />
+            <rect x="20" y="0" width="380" height="78" rx="22" fill="#84a59d" />
+            <rect x="28" y="64" width="180" height="46" rx="12" fill="#9ebcb4" stroke="#76968e" stroke-width="2" />
+            <rect x="212" y="64" width="180" height="46" rx="12" fill="#9ebcb4" stroke="#76968e" stroke-width="2" />
+            <rect x="0" y="38" width="38" height="80" rx="16" fill="#76968e" />
+            <rect x="382" y="38" width="38" height="80" rx="16" fill="#76968e" />
+            <!-- Throw Cushions -->
+            <rect x="48" y="26" width="46" height="42" rx="10" transform="rotate(-8 48 26)" fill="#f6bd60" />
+            <rect x="326" y="22" width="46" height="42" rx="10" transform="rotate(8 326 22)" fill="#f28482" />
+          </g>
+
+          <!-- Floor Lamp on Right -->
+          <g transform="translate(885, 84)">
+            <ellipse cx="45" cy="232" rx="34" ry="8" fill="#b08968" />
+            <rect x="41" y="64" width="8" height="168" fill="#9c6644" />
+            <polygon points="15,66 75,66 62,8 28,8" fill="#ffd166" stroke="#f4a261" stroke-width="3" />
+            <polygon points="15,66 75,66 95,128 -5,128" fill="#ffe66d" opacity="0.22" />
+          </g>
+
+          <!-- Soft Oval Area Rug -->
+          <ellipse cx="580" cy="364" rx="345" ry="32" fill="#f5cac3" stroke="#f28482" stroke-width="4" />
+          <ellipse cx="580" cy="364" rx="300" ry="22" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-dasharray="10 8" />
+
+          <!-- Coffee Table -->
+          <g transform="translate(485, 294)">
+            <rect x="20" y="16" width="10" height="36" rx="3" fill="#7f5539" />
+            <rect x="160" y="16" width="10" height="36" rx="3" fill="#7f5539" />
+            <rect x="0" y="4" width="190" height="16" rx="8" fill="#b08968" />
+            <rect x="42" y="-4" width="38" height="8" rx="3" fill="#4ea8de" />
+            <rect x="115" y="-10" width="16" height="14" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
+          </g>
+        </svg>
+
+        <div class="room-play-layer" id="zone-living-room"></div>
+      </section>
+
+      <!-- ====================================================================
+           6. STUDY
+           ==================================================================== -->
+      <section class="room-section" id="room-study" data-room-id="study" aria-label="Study">
+        <svg class="room-bg-svg" viewBox="0 0 1200 420" preserveAspectRatio="none" aria-hidden="true">
+          <!-- Warm Sage & Cream Study Wall -->
+          <rect x="0" y="0" width="1200" height="315" fill="#eef4ed" />
+          <rect x="0" y="218" width="1200" height="97" fill="#dde8db" />
+          <rect x="0" y="214" width="1200" height="6" fill="#bfd3bc" />
+          <!-- Rich Honey Wood Floor -->
+          <rect x="0" y="315" width="1200" height="105" fill="#d8b589" />
+          <line x1="0" y1="315" x2="1200" y2="315" stroke="#a67c52" stroke-width="4" />
+
+          <!-- Tall Stocked Bookcase on Left -->
+          <g transform="translate(68, 48)">
+            <rect x="0" y="0" width="215" height="267" rx="10" fill="#b08968" stroke="#7f5539" stroke-width="4" />
+            <rect x="12" y="12" width="191" height="243" rx="4" fill="#9c6644" opacity="0.35" />
+            <rect x="10" y="72" width="195" height="8" fill="#7f5539" />
+            <rect x="10" y="138" width="195" height="8" fill="#7f5539" />
+            <rect x="10" y="204" width="195" height="8" fill="#7f5539" />
+            <!-- Row 1 Books -->
+            <rect x="20" y="24" width="18" height="48" rx="3" fill="#e76f51" />
+            <rect x="40" y="30" width="16" height="42" rx="3" fill="#4ea8de" />
+            <rect x="58" y="22" width="20" height="50" rx="3" fill="#52b788" />
+            <rect x="80" y="32" width="16" height="40" rx="3" fill="#ffd166" />
+            <!-- Globe on Top Shelf -->
+            <circle cx="156" cy="44" r="18" fill="#8ecae6" stroke="#457b9d" stroke-width="2.5" />
+            <path d="M145,40 Q154,34 162,44 Q158,54 148,50 Z" fill="#52b788" />
+            <rect x="148" y="64" width="16" height="8" rx="3" fill="#7f5539" />
+            <!-- Row 2 Books -->
+            <rect x="22" y="92" width="18" height="46" rx="3" fill="#9b5de5" />
+            <rect x="42" y="98" width="16" height="40" rx="3" fill="#f4a261" />
+            <rect x="60" y="90" width="20" height="48" rx="3" fill="#2a9d8f" />
+            <rect x="130" y="96" width="16" height="42" rx="3" fill="#e76f51" />
+            <rect x="148" y="90" width="18" height="48" rx="3" fill="#4ea8de" />
+            <rect x="168" y="98" width="18" height="40" rx="3" fill="#ffd166" />
+            <!-- Row 3 Storage Boxes & Books -->
+            <rect x="24" y="162" width="64" height="42" rx="6" fill="#faedcd" stroke="#d4a373" stroke-width="2" />
+            <rect x="46" y="178" width="20" height="6" rx="3" fill="#9c6644" />
+            <rect x="108" y="158" width="18" height="46" rx="3" fill="#f28482" />
+            <rect x="128" y="164" width="16" height="40" rx="3" fill="#84a59d" />
+            <rect x="146" y="156" width="20" height="48" rx="3" fill="#457b9d" />
+          </g>
+
+          <!-- Study Window & Wall Clock -->
+          <g transform="translate(365, 42)">
+            <rect x="0" y="0" width="170" height="130" rx="12" fill="#cde8ff" stroke="#ffffff" stroke-width="8" />
+            <line x1="85" y1="0" x2="85" y2="130" stroke="#ffffff" stroke-width="6" />
+            <line x1="0" y1="65" x2="170" y2="65" stroke="#ffffff" stroke-width="6" />
+            <circle cx="132" cy="30" r="13" fill="#ffe66d" />
+            <!-- Potted Fern on Windowsill -->
+            <rect x="-8" y="128" width="186" height="10" rx="4" fill="#ffffff" />
+            <rect x="22" y="110" width="24" height="18" rx="4" fill="#e07a5f" />
+            <circle cx="34" cy="100" r="13" fill="#52b788" />
+          </g>
+
+          <!-- Round Wall Clock -->
+          <g transform="translate(650, 88)">
+            <circle cx="0" cy="0" r="34" fill="#ffffff" stroke="#7f5539" stroke-width="5" />
+            <line x1="0" y1="0" x2="0" y2="-18" stroke="#2d3142" stroke-width="3.5" stroke-linecap="round" />
+            <line x1="0" y1="0" x2="14" y2="6" stroke="#e76f51" stroke-width="3" stroke-linecap="round" />
+            <circle cx="0" cy="0" r="4" fill="#2d3142" />
+          </g>
+
+          <!-- Wooden Study Desk with Monitor, Desk Lamp & Office Chair -->
+          <g transform="translate(390, 212)">
+            <!-- Desk Chair Behind Desk -->
+            <rect x="108" y="-18" width="66" height="58" rx="14" fill="#457b9d" stroke="#2d526b" stroke-width="2.5" />
+            <rect x="136" y="40" width="10" height="56" fill="#64748b" />
+            <line x1="112" y1="98" x2="170" y2="98" stroke="#64748b" stroke-width="6" stroke-linecap="round" />
+            <!-- Desk Frame & Drawers -->
+            <rect x="10" y="16" width="16" height="87" rx="4" fill="#7f5539" />
+            <rect x="210" y="16" width="84" height="87" rx="6" fill="#b08968" stroke="#7f5539" stroke-width="3" />
+            <line x1="210" y1="58" x2="294" y2="58" stroke="#7f5539" stroke-width="3" />
+            <circle cx="252" cy="38" r="4.5" fill="#faedcd" />
+            <circle cx="252" cy="80" r="4.5" fill="#faedcd" />
+            <rect x="0" y="0" width="308" height="18" rx="7" fill="#d4a373" stroke="#7f5539" stroke-width="3" />
+            <!-- Computer Monitor -->
+            <rect x="86" y="-56" width="96" height="52" rx="8" fill="#334155" stroke="#64748b" stroke-width="3" />
+            <rect x="94" y="-48" width="80" height="36" rx="4" fill="#bae6fd" />
+            <rect x="126" y="-4" width="16" height="6" fill="#64748b" />
+            <!-- Warm Desk Lamp -->
+            <rect x="24" y="-4" width="28" height="6" rx="3" fill="#e76f51" />
+            <path d="M38,-4 L26,-34 L50,-46" fill="none" stroke="#64748b" stroke-width="4" stroke-linecap="round" />
+            <polygon points="44,-54 66,-42 54,-30 38,-40" fill="#ffd166" stroke="#f4a261" stroke-width="2" />
+            <!-- Stack of Notebooks & Pencil Cup -->
+            <rect x="218" y="-12" width="44" height="12" rx="3" fill="#52b788" />
+            <rect x="224" y="-22" width="38" height="10" rx="3" fill="#ffd166" />
+            <rect x="272" y="-22" width="16" height="22" rx="4" fill="#ffafcc" />
+          </g>
+
+          <!-- Cozy Reading Armchair & Floor Plant on Right -->
+          <g transform="translate(835, 198)">
+            <!-- Armchair -->
+            <rect x="24" y="102" width="12" height="16" rx="4" fill="#7f5539" />
+            <rect x="140" y="102" width="12" height="16" rx="4" fill="#7f5539" />
+            <rect x="20" y="0" width="136" height="72" rx="22" fill="#e07a5f" />
+            <rect x="26" y="56" width="124" height="46" rx="14" fill="#f29e86" />
+            <rect x="0" y="38" width="34" height="66" rx="14" fill="#d1674b" />
+            <rect x="142" y="38" width="34" height="66" rx="14" fill="#d1674b" />
+            <rect x="44" y="22" width="44" height="36" rx="10" transform="rotate(-8 44 22)" fill="#ffd166" />
+          </g>
+
+          <!-- Tall Potted Fiddle-Leaf Plant -->
+          <g transform="translate(1055, 184)">
+            <rect x="14" y="88" width="48" height="42" rx="8" fill="#d4a373" stroke="#9c6644" stroke-width="3" />
+            <line x1="38" y1="88" x2="38" y2="28" stroke="#6b8e23" stroke-width="5" />
+            <circle cx="20" cy="46" r="18" fill="#52b788" />
+            <circle cx="56" cy="44" r="18" fill="#40916c" />
+            <circle cx="38" cy="22" r="20" fill="#74c69d" />
+          </g>
+
+          <!-- Study Rug -->
+          <ellipse cx="620" cy="364" rx="310" ry="30" fill="#a8dadc" opacity="0.72" stroke="#457b9d" stroke-width="3.5" />
+        </svg>
+
+        <div class="room-play-layer" id="zone-study"></div>
+      </section>
+
+      <!-- ====================================================================
+           7. GARAGE
+           ==================================================================== -->
+      <section class="room-section" id="room-garage" data-room-id="garage" aria-label="Garage">
+        <svg class="room-bg-svg" viewBox="0 0 1200 420" preserveAspectRatio="none" aria-hidden="true">
+          <!-- Clean Light Gray Concrete Block Wall -->
+          <rect x="0" y="0" width="1200" height="315" fill="#edf0f3" />
+          <line x1="0" y1="105" x2="1200" y2="105" stroke="#dde3ea" stroke-width="2" />
+          <line x1="0" y1="210" x2="1200" y2="210" stroke="#dde3ea" stroke-width="2" />
+          <!-- Smooth Concrete Garage Floor -->
+          <rect x="0" y="315" width="1200" height="105" fill="#cbd5e1" />
+          <line x1="0" y1="315" x2="1200" y2="315" stroke="#94a3b8" stroke-width="4" />
+
+          <!-- Wide Sectional Garage Door in Center-Left -->
+          <g transform="translate(80, 46)">
+            <rect x="0" y="0" width="490" height="269" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="6" />
+            <!-- Top Row Windows -->
+            <rect x="28" y="18" width="90" height="36" rx="6" fill="#bae6fd" stroke="#94a3b8" stroke-width="3" />
+            <rect x="142" y="18" width="90" height="36" rx="6" fill="#bae6fd" stroke="#94a3b8" stroke-width="3" />
+            <rect x="256" y="18" width="90" height="36" rx="6" fill="#bae6fd" stroke="#94a3b8" stroke-width="3" />
+            <rect x="370" y="18" width="90" height="36" rx="6" fill="#bae6fd" stroke="#94a3b8" stroke-width="3" />
+            <!-- Horizontal Door Panels -->
+            <line x1="0" y1="74" x2="490" y2="74" stroke="#cbd5e1" stroke-width="4" />
+            <line x1="0" y1="138" x2="490" y2="138" stroke="#cbd5e1" stroke-width="4" />
+            <line x1="0" y1="202" x2="490" y2="202" stroke="#cbd5e1" stroke-width="4" />
+          </g>
+
+          <!-- Cute Friendly Family Car -->
+          <g transform="translate(155, 204)">
+            <!-- Car Shadow -->
+            <ellipse cx="170" cy="128" rx="165" ry="12" fill="#94a3b8" opacity="0.45" />
+            <!-- Car Cabin -->
+            <path d="M72,46 L112,4 Q124,0 144,0 L226,0 Q246,0 258,4 L290,46 Z" fill="#4ea8de" stroke="#2b7bb9" stroke-width="3" />
+            <!-- Windows -->
+            <path d="M88,44 L118,12 L176,12 L176,44 Z" fill="#e0f2fe" />
+            <path d="M188,12 L238,12 L268,44 L188,44 Z" fill="#e0f2fe" />
+            <!-- Car Body -->
+            <rect x="12" y="44" width="320" height="62" rx="22" fill="#4ea8de" stroke="#2b7bb9" stroke-width="3" />
+            <!-- Headlight & Taillight -->
+            <rect x="318" y="58" width="16" height="18" rx="6" fill="#ffe66d" />
+            <rect x="10" y="58" width="14" height="18" rx="5" fill="#e76f51" />
+            <!-- Door Handle -->
+            <rect x="196" y="56" width="22" height="6" rx="3" fill="#ffffff" />
+            <!-- Wheels -->
+            <circle cx="88" cy="106" r="26" fill="#334155" />
+            <circle cx="88" cy="106" r="12" fill="#e2e8f0" />
+            <circle cx="256" cy="106" r="26" fill="#334155" />
+            <circle cx="256" cy="106" r="12" fill="#e2e8f0" />
+          </g>
+
+          <!-- Tool Pegboard & Red Workbench -->
+          <g transform="translate(625, 78)">
+            <!-- Pegboard -->
+            <rect x="0" y="0" width="235" height="110" rx="8" fill="#faedcd" stroke="#d4a373" stroke-width="4" />
+            <!-- Hanging Hammer -->
+            <rect x="38" y="22" width="30" height="12" rx="3" fill="#475569" />
+            <rect x="49" y="34" width="8" height="46" rx="3" fill="#b08968" />
+            <!-- Hanging Wrench -->
+            <rect x="104" y="26" width="10" height="54" rx="4" fill="#64748b" />
+            <circle cx="109" cy="24" r="10" fill="#64748b" />
+            <circle cx="109" cy="20" r="4" fill="#faedcd" />
+            <!-- Hanging Screwdriver & Saw -->
+            <rect x="150" y="22" width="10" height="22" rx="4" fill="#e76f51" />
+            <rect x="153" y="44" width="4" height="36" fill="#64748b" />
+            <polygon points="186,24 214,24 208,82 192,82" fill="#94a3b8" />
+            <rect x="184" y="18" width="32" height="12" rx="4" fill="#f4a261" />
+
+            <!-- Red Workbench -->
+            <rect x="-8" y="130" width="251" height="14" rx="5" fill="#d4a373" stroke="#9c6644" stroke-width="2.5" />
+            <rect x="0" y="144" width="235" height="93" rx="6" fill="#e76f51" stroke="#c8553d" stroke-width="3" />
+            <line x1="118" y1="144" x2="118" y2="237" stroke="#c8553d" stroke-width="3" />
+            <rect x="16" y="160" width="86" height="24" rx="4" fill="#f28482" />
+            <rect x="16" y="194" width="86" height="28" rx="4" fill="#f28482" />
+            <rect x="134" y="160" width="86" height="62" rx="4" fill="#f28482" />
+            <!-- Toolbox on Bench -->
+            <rect x="148" y="96" width="66" height="34" rx="6" fill="#2b7bb9" />
+            <path d="M168,96 Q181,84 194,96" fill="none" stroke="#334155" stroke-width="4" />
+          </g>
+
+          <!-- Metal Storage Rack with Boxes, Paint Cans & Sports Ball -->
+          <g transform="translate(918, 66)">
+            <rect x="0" y="0" width="10" height="249" fill="#64748b" />
+            <rect x="194" y="0" width="10" height="249" fill="#64748b" />
+            <rect x="0" y="64" width="204" height="9" fill="#64748b" />
+            <rect x="0" y="146" width="204" height="9" fill="#64748b" />
+            <rect x="0" y="226" width="204" height="9" fill="#64748b" />
+            <!-- Cardboard Storage Boxes -->
+            <rect x="18" y="18" width="76" height="46" rx="4" fill="#ddb892" stroke="#b08968" stroke-width="2" />
+            <rect x="108" y="24" width="76" height="40" rx="4" fill="#e6ccb2" stroke="#b08968" stroke-width="2" />
+            <!-- Paint Cans -->
+            <rect x="24" y="102" width="34" height="44" rx="4" fill="#ffd166" stroke="#f4a261" stroke-width="2" />
+            <rect x="68" y="106" width="34" height="40" rx="4" fill="#52b788" stroke="#40916c" stroke-width="2" />
+            <!-- Sports Gear -->
+            <circle cx="152" cy="126" r="20" fill="#f4a261" stroke="#c8553d" stroke-width="2.5" />
+            <line x1="132" y1="126" x2="172" y2="126" stroke="#c8553d" stroke-width="2" />
+            <!-- Green Storage Bin -->
+            <rect x="22" y="176" width="156" height="50" rx="8" fill="#52b788" stroke="#40916c" stroke-width="2.5" />
+            <rect x="16" y="170" width="168" height="10" rx="4" fill="#74c69d" />
+          </g>
+        </svg>
+
+        <div class="room-play-layer" id="zone-garage"></div>
+      </section>
+
+      <!-- ====================================================================
+           8. YARD
+           ==================================================================== -->
+      <section class="room-section" id="room-yard" data-room-id="yard" aria-label="Yard">
+        <svg class="room-bg-svg" viewBox="0 0 1200 420" preserveAspectRatio="none" aria-hidden="true">
+          <!-- Bright Sunny Sky -->
+          <rect x="0" y="0" width="1200" height="250" fill="#bde0fe" />
+          <!-- Warm Sun -->
+          <circle cx="1055" cy="68" r="36" fill="#ffe66d" />
+          <circle cx="1055" cy="68" r="46" fill="#ffe66d" opacity="0.28" />
+          <!-- Fluffy Clouds -->
+          <g fill="#ffffff" opacity="0.92">
+            <circle cx="220" cy="66" r="24" />
+            <circle cx="250" cy="58" r="30" />
+            <circle cx="284" cy="68" r="22" />
+            <circle cx="670" cy="56" r="22" />
+            <circle cx="700" cy="48" r="28" />
+            <circle cx="732" cy="58" r="20" />
+          </g>
+
+          <!-- Rolling Distant Bushes -->
+          <ellipse cx="180" cy="240" rx="220" ry="52" fill="#95d5b2" />
+          <ellipse cx="620" cy="244" rx="260" ry="56" fill="#74c69d" />
+          <ellipse cx="1040" cy="238" rx="230" ry="54" fill="#95d5b2" />
+
+          <!-- White Picket Fence -->
+          <g fill="#ffffff" stroke="#e2e8f0" stroke-width="2">
+            <rect x="0" y="200" width="1200" height="10" />
+            <rect x="0" y="232" width="1200" height="10" />
+            <path d="M20,254 L20,184 L32,172 L44,184 L44,254 Z" />
+            <path d="M74,254 L74,184 L86,172 L98,184 L98,254 Z" />
+            <path d="M128,254 L128,184 L140,172 L152,184 L152,254 Z" />
+            <path d="M182,254 L182,184 L194,172 L206,184 L206,254 Z" />
+            <path d="M236,254 L236,184 L248,172 L260,184 L260,254 Z" />
+            <path d="M290,254 L290,184 L302,172 L314,184 L314,254 Z" />
+            <path d="M344,254 L344,184 L356,172 L368,184 L368,254 Z" />
+            <path d="M398,254 L398,184 L410,172 L422,184 L422,254 Z" />
+            <path d="M452,254 L452,184 L464,172 L476,184 L476,254 Z" />
+            <path d="M506,254 L506,184 L518,172 L530,184 L530,254 Z" />
+            <path d="M560,254 L560,184 L572,172 L584,184 L584,254 Z" />
+            <path d="M614,254 L614,184 L626,172 L638,184 L638,254 Z" />
+            <path d="M668,254 L668,184 L680,172 L692,184 L692,254 Z" />
+            <path d="M722,254 L722,184 L734,172 L746,184 L746,254 Z" />
+            <path d="M776,254 L776,184 L788,172 L800,184 L800,254 Z" />
+            <path d="M830,254 L830,184 L842,172 L854,184 L854,254 Z" />
+            <path d="M884,254 L884,184 L896,172 L908,184 L908,254 Z" />
+            <path d="M938,254 L938,184 L950,172 L962,184 L962,254 Z" />
+            <path d="M992,254 L992,184 L1004,172 L1016,184 L1016,254 Z" />
+            <path d="M1046,254 L1046,184 L1058,172 L1070,184 L1070,254 Z" />
+            <path d="M1100,254 L1100,184 L1112,172 L1124,184 L1124,254 Z" />
+            <path d="M1154,254 L1154,184 L1166,172 L1178,184 L1178,254 Z" />
+          </g>
+
+          <!-- Lush Green Lawn -->
+          <rect x="0" y="248" width="1200" height="172" fill="#74c69d" />
+          <path d="M0,315 Q320,295 640,320 T1200,310 L1200,420 L0,420 Z" fill="#52b788" opacity="0.55" />
+
+          <!-- Garden Stepping Stones -->
+          <ellipse cx="470" cy="378" rx="44" ry="14" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="2" />
+          <ellipse cx="578" cy="364" rx="40" ry="13" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="2" />
+          <ellipse cx="684" cy="374" rx="44" ry="14" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="2" />
+
+          <!-- Big Leafy Tree with Rope Swing on Left -->
+          <g transform="translate(80, 20)">
+            <!-- Trunk & Branch -->
+            <rect x="78" y="140" width="42" height="162" rx="10" fill="#8d5b4c" />
+            <path d="M114,162 Q178,150 232,162" fill="none" stroke="#8d5b4c" stroke-width="16" stroke-linecap="round" />
+            <!-- Rope Swing -->
+            <line x1="172" y1="162" x2="172" y2="256" stroke="#d4a373" stroke-width="4" />
+            <line x1="214" y1="162" x2="214" y2="256" stroke="#d4a373" stroke-width="4" />
+            <rect x="162" y="254" width="62" height="11" rx="5" fill="#b08968" stroke="#7f5539" stroke-width="2" />
+            <!-- Leafy Canopy -->
+            <circle cx="100" cy="105" r="72" fill="#40916c" />
+            <circle cx="52" cy="126" r="52" fill="#52b788" />
+            <circle cx="152" cy="118" r="56" fill="#52b788" />
+            <circle cx="104" cy="64" r="52" fill="#74c69d" />
+            <!-- Cute Apples in Tree -->
+            <circle cx="70" cy="96" r="7" fill="#e76f51" />
+            <circle cx="136" cy="86" r="7" fill="#e76f51" />
+            <circle cx="110" cy="126" r="7" fill="#e76f51" />
+          </g>
+
+          <!-- Wooden Garden Picnic Table / Bench in Center-Right -->
+          <g transform="translate(520, 215)">
+            <rect x="24" y="68" width="12" height="44" rx="4" fill="#7f5539" />
+            <rect x="194" y="68" width="12" height="44" rx="4" fill="#7f5539" />
+            <rect x="12" y="18" width="206" height="36" rx="8" fill="#d4a373" stroke="#9c6644" stroke-width="3" />
+            <rect x="8" y="58" width="214" height="16" rx="6" fill="#b08968" stroke="#7f5539" stroke-width="2.5" />
+          </g>
+
+          <!-- Cozy Doghouse / Garden Shed Corner & Flower Bed on Right -->
+          <g transform="translate(880, 178)">
+            <rect x="18" y="48" width="136" height="96" rx="6" fill="#faedcd" stroke="#d4a373" stroke-width="3" />
+            <polygon points="4,52 86,2 168,52" fill="#e76f51" stroke="#c8553d" stroke-width="3" />
+            <path d="M62,144 L62,92 Q86,70 110,92 L110,144 Z" fill="#7f5539" />
+            <!-- Flower Patch -->
+            <g transform="translate(178, 128)">
+              <line x1="0" y1="22" x2="0" y2="0" stroke="#2d6a4f" stroke-width="4" />
+              <circle cx="0" cy="-4" r="9" fill="#ffafcc" />
+              <circle cx="0" cy="-4" r="4" fill="#ffd166" />
+            </g>
+            <g transform="translate(212, 134)">
+              <line x1="0" y1="20" x2="0" y2="0" stroke="#2d6a4f" stroke-width="4" />
+              <circle cx="0" cy="-4" r="9" fill="#ffd166" />
+              <circle cx="0" cy="-4" r="4" fill="#f4a261" />
+            </g>
+            <g transform="translate(244, 126)">
+              <line x1="0" y1="24" x2="0" y2="0" stroke="#2d6a4f" stroke-width="4" />
+              <circle cx="0" cy="-4" r="9" fill="#b892ff" />
+              <circle cx="0" cy="-4" r="4" fill="#ffe66d" />
+            </g>
+          </g>
+
+          <!-- Left Foreground Flowers -->
+          <g transform="translate(115, 360)">
+            <line x1="0" y1="18" x2="0" y2="0" stroke="#2d6a4f" stroke-width="3.5" />
+            <circle cx="0" cy="-3" r="8" fill="#ffd166" />
+            <circle cx="0" cy="-3" r="3.5" fill="#e76f51" />
+          </g>
+          <g transform="translate(148, 372)">
+            <line x1="0" y1="16" x2="0" y2="0" stroke="#2d6a4f" stroke-width="3.5" />
+            <circle cx="0" cy="-3" r="8" fill="#ffafcc" />
+            <circle cx="0" cy="-3" r="3.5" fill="#ffd166" />
+          </g>
+        </svg>
+
+        <div class="room-play-layer" id="zone-yard"></div>
+      </section>
+
+    </div>
+  </main>
+
+  <script>
+    /**
+     * ==========================================================================
+     * FAMILY HOUSE INTERACTIVE EXPLORER - HORIZONTAL ROOM SCROLLER LOGIC
+     * ==========================================================================
+     */
+    (function () {
+      'use strict';
+
+      /* ------------------------------------------------------------------------
+         1. DATA DEFINITIONS: ROOMS (IN LEFT-TO-RIGHT ORDER) & FAMILY MEMBERS
+         ------------------------------------------------------------------------ */
+      const ROOMS = [
+        { id: 'kitchen',     name: 'Kitchen' },
+        { id: 'bedroom',     name: 'Bedroom' },
+        { id: 'bathroom',    name: 'Bathroom' },
+        { id: 'dining-room', name: 'Dining Room' },
+        { id: 'living-room', name: 'Living Room' },
+        { id: 'study',       name: 'Study' },
+        { id: 'garage',      name: 'Garage' },
+        { id: 'yard',        name: 'Yard' }
+      ];
+
+      const FAMILY_MEMBERS = [
+        { id: 'mother',  name: 'Mother' },
+        { id: 'father',  name: 'Father' },
+        { id: 'brother', name: 'Brother' },
+        { id: 'sister',  name: 'Sister' },
+        { id: 'grandpa', name: 'Grandpa' },
+        { id: 'grandma', name: 'Grandma' }
+      ];
+
+      /**
+       * Renders friendly facial features (eyes, smile, blush/freckles/mustache).
+       */
+      function getFaceDetailsSVG(eyeY, mouthY, options = {}) {
+        const { blush = false, blushColor = '#f28482', freckles = false, mustache = false } = options;
+
+        const eyesMarkup = `
+          <circle cx="44" cy="${eyeY}" r="2.2" fill="#2d3142" />
+          <circle cx="56" cy="${eyeY}" r="2.2" fill="#2d3142" />
+        `;
+
+        const mouthMarkup = `<path d="M45,${mouthY} Q50,${mouthY + 5} 55,${mouthY}" fill="none" stroke="#2d3142" stroke-width="2.1" stroke-linecap="round" />`;
+
+        const blushMarkup = blush
+          ? `
+            <circle cx="40" cy="${eyeY + 5}" r="2.8" fill="${blushColor}" opacity="0.45" />
+            <circle cx="60" cy="${eyeY + 5}" r="2.8" fill="${blushColor}" opacity="0.45" />
+          `
+          : '';
+
+        const frecklesMarkup = freckles
+          ? `
+            <circle cx="41" cy="${eyeY + 4}" r="1.2" fill="#c68642" />
+            <circle cx="59" cy="${eyeY + 4}" r="1.2" fill="#c68642" />
+          `
+          : '';
+
+        const mustacheMarkup = mustache
+          ? `<path d="M42,${mouthY - 3} Q50,${mouthY - 7} 58,${mouthY - 3} Q54,${mouthY} 50,${mouthY - 2} Q46,${mouthY} 42,${mouthY - 3} Z" fill="#f8f9fa" />`
+          : '';
+
+        return `${eyesMarkup}${blushMarkup}${frecklesMarkup}${mustacheMarkup}${mouthMarkup}`;
+      }
+
+      /**
+       * Returns friendly flat-2D SVG markup for each family member.
+       * Mode 'portrait' renders a clean bust icon for the top bar;
+       * Mode 'full' renders a complete standing character.
+       */
+      function getCharacterSVG(memberId, mode = 'full') {
+        const isPortrait = mode === 'portrait';
+        const viewBox = isPortrait ? '15 6 70 68' : '0 0 100 155';
+
+        switch (memberId) {
+          case 'mother':
+            return `
+              <svg viewBox="${viewBox}" aria-hidden="true">
+                <!-- Soft Shoulder-Length Warm Brown Hair (fits cleanly inside both portrait & full views) -->
+                <path d="M27,37 C27,16 37,11 50,11 C63,11 73,16 73,37 C75,50 76,62 72,71 C69,73 63,72 60,68 L40,68 C37,72 31,73 28,71 C24,62 25,50 27,37 Z" fill="#6f4518" />
+                ${!isPortrait ? `
+                  <!-- Legs & Shoes -->
+                  <rect x="40" y="114" width="7.5" height="28" rx="3.75" fill="#f4cbb2" />
+                  <rect x="52.5" y="114" width="7.5" height="28" rx="3.75" fill="#f4cbb2" />
+                  <ellipse cx="42.5" cy="143" rx="8" ry="4.5" fill="#d65a47" />
+                  <ellipse cx="57.5" cy="143" rx="8" ry="4.5" fill="#d65a47" />
+                  <!-- Arms & Short Sleeves -->
+                  <path d="M32,68 L23,95" stroke="#f4cbb2" stroke-width="6.5" stroke-linecap="round" />
+                  <path d="M68,68 L77,95" stroke="#f4cbb2" stroke-width="6.5" stroke-linecap="round" />
+                  <path d="M35,63 L27,76" stroke="#f28482" stroke-width="10" stroke-linecap="round" />
+                  <path d="M65,63 L73,76" stroke="#f28482" stroke-width="10" stroke-linecap="round" />
+                  <!-- Coral A-Line Dress with Waist Sash -->
+                  <path d="M34,63 Q50,57 66,63 L75,118 Q50,122 25,118 Z" fill="#f28482" />
+                  <path d="M32.5,84 Q50,87 67.5,84 L68.5,90 Q50,93 31.5,90 Z" fill="#ffd166" />
+                  <path d="M42,60 Q50,67 58,60" fill="none" stroke="#fffdf9" stroke-width="2.5" stroke-linecap="round" />
+                ` : `
+                  <!-- Portrait Shoulders & Neckline -->
+                  <path d="M24,74 Q26,58 50,58 Q74,58 76,74 Z" fill="#f28482" />
+                  <path d="M41,59 Q50,67 59,59" fill="none" stroke="#fffdf9" stroke-width="2.5" stroke-linecap="round" />
+                `}
+                <!-- Neck & Face -->
+                <rect x="45.5" y="50" width="9" height="12" rx="4" fill="#f4cbb2" />
+                <circle cx="50" cy="36" r="17.5" fill="#f4cbb2" />
+                <!-- Pearl Stud Earrings -->
+                <circle cx="32.5" cy="41" r="2.1" fill="#fffdf9" />
+                <circle cx="67.5" cy="41" r="2.1" fill="#fffdf9" />
+                <!-- Soft Side-Swept Front Hair & Highlight -->
+                <path d="M32,35 C33,19 42,15 52,15 C62,15 68,21 68,35 C63,27 56,23 48,25 C41,26 36,30 32,35 Z" fill="#6f4518" />
+                <path d="M38,20 Q47,16 56,19" fill="none" stroke="#8c5a2b" stroke-width="2.2" stroke-linecap="round" opacity="0.65" />
+                ${getFaceDetailsSVG(36, 43, { blush: true })}
+              </svg>`;
+
+          case 'father':
+            return `
+              <svg viewBox="${viewBox}" aria-hidden="true">
+                ${!isPortrait ? `
+                  <!-- Trousers & Shoes -->
+                  <rect x="36" y="102" width="11" height="40" rx="4" fill="#3d5a80" />
+                  <rect x="53" y="102" width="11" height="40" rx="4" fill="#3d5a80" />
+                  <ellipse cx="40" cy="144" rx="9" ry="5" fill="#5c4033" />
+                  <ellipse cx="60" cy="144" rx="9" ry="5" fill="#5c4033" />
+                  <!-- Arms -->
+                  <path d="M30,62 L21,95" stroke="#4ea8de" stroke-width="8" stroke-linecap="round" />
+                  <circle cx="21" cy="97" r="4.5" fill="#f1c2a5" />
+                  <path d="M70,62 L79,95" stroke="#4ea8de" stroke-width="8" stroke-linecap="round" />
+                  <circle cx="79" cy="97" r="4.5" fill="#f1c2a5" />
+                  <!-- Shirt Torso -->
+                  <rect x="30" y="58" width="40" height="48" rx="10" fill="#4ea8de" />
+                  <!-- Collar & Tie -->
+                  <polygon points="44,58 56,58 50,67" fill="#ffffff" />
+                  <polygon points="48,66 52,66 54,88 50,93 46,88" fill="#f4a261" />
+                ` : `
+                  <!-- Portrait Shoulders -->
+                  <path d="M20,74 Q24,56 50,56 Q76,56 80,74 Z" fill="#4ea8de" />
+                  <polygon points="44,56 56,56 50,66" fill="#ffffff" />
+                `}
+                <!-- Neck & Face -->
+                <rect x="44" y="48" width="12" height="12" rx="4" fill="#f1c2a5" />
+                <circle cx="50" cy="34" r="18" fill="#f1c2a5" />
+                <!-- Neat Short Dark Hair -->
+                <path d="M32,32 Q32,14 50,14 Q68,14 68,32 Q64,22 50,22 Q36,22 32,32 Z" fill="#3b2f2f" />
+                ${getFaceDetailsSVG(34, 41)}
+              </svg>`;
+
+          case 'brother':
+            return `
+              <svg viewBox="${viewBox}" aria-hidden="true">
+                ${!isPortrait ? `
+                  <!-- Shorts, Legs & Sneakers -->
+                  <rect x="38" y="106" width="9" height="34" rx="4" fill="#f4cbb2" />
+                  <rect x="53" y="106" width="9" height="34" rx="4" fill="#f4cbb2" />
+                  <rect x="35" y="96" width="13" height="18" rx="4" fill="#2b7bb9" />
+                  <rect x="52" y="96" width="13" height="18" rx="4" fill="#2b7bb9" />
+                  <ellipse cx="41" cy="142" rx="8" ry="5" fill="#52b788" />
+                  <ellipse cx="59" cy="142" rx="8" ry="5" fill="#52b788" />
+                  <!-- Arms -->
+                  <path d="M33,68 L23,92" stroke="#f4cbb2" stroke-width="6.5" stroke-linecap="round" />
+                  <path d="M67,68 L77,92" stroke="#f4cbb2" stroke-width="6.5" stroke-linecap="round" />
+                  <!-- Striped T-Shirt -->
+                  <rect x="33" y="64" width="34" height="36" rx="8" fill="#52b788" />
+                  <rect x="33" y="75" width="34" height="6" fill="#ffd166" />
+                  <rect x="33" y="86" width="34" height="6" fill="#ffd166" />
+                ` : `
+                  <path d="M25,74 Q28,60 50,60 Q72,60 75,74 Z" fill="#52b788" />
+                `}
+                <!-- Neck & Face -->
+                <rect x="45" y="54" width="10" height="11" rx="4" fill="#f4cbb2" />
+                <circle cx="50" cy="40" r="16.5" fill="#f4cbb2" />
+                <!-- Spiky Playful Hair -->
+                <path d="M33,38 L35,23 L43,27 L50,19 L57,27 L65,23 L67,38 Q58,28 50,28 Q42,28 33,38 Z" fill="#8d5524" />
+                ${getFaceDetailsSVG(40, 46, { freckles: true })}
+              </svg>`;
+
+          case 'sister':
+            return `
+              <svg viewBox="${viewBox}" aria-hidden="true">
+                <!-- Cute Pigtails -->
+                <circle cx="29" cy="32" r="9" fill="#d97706" />
+                <circle cx="71" cy="32" r="9" fill="#d97706" />
+                ${!isPortrait ? `
+                  <!-- Legs & Mary Jane Shoes -->
+                  <rect x="40" y="112" width="7.5" height="28" rx="3.5" fill="#f4cbb2" />
+                  <rect x="52.5" y="112" width="7.5" height="28" rx="3.5" fill="#f4cbb2" />
+                  <ellipse cx="43" cy="142" rx="7.5" ry="4.5" fill="#9b5de5" />
+                  <ellipse cx="57" cy="142" rx="7.5" ry="4.5" fill="#9b5de5" />
+                  <!-- Arms -->
+                  <path d="M34,68 L24,92" stroke="#f4cbb2" stroke-width="6" stroke-linecap="round" />
+                  <path d="M66,68 L76,92" stroke="#f4cbb2" stroke-width="6" stroke-linecap="round" />
+                  <!-- Pastel Lavender Dress -->
+                  <path d="M35,64 L65,64 L73,114 L27,114 Z" fill="#b892ff" />
+                  <circle cx="50" cy="82" r="4" fill="#ffd166" />
+                ` : `
+                  <path d="M26,74 Q29,60 50,60 Q71,60 74,74 Z" fill="#b892ff" />
+                `}
+                <!-- Neck & Face -->
+                <rect x="45.5" y="54" width="9" height="11" rx="4" fill="#f4cbb2" />
+                <circle cx="50" cy="40" r="16" fill="#f4cbb2" />
+                <!-- Bangs & Hair Ribbons -->
+                <path d="M34,38 Q36,22 50,22 Q64,22 66,38 Q56,30 50,30 Q44,30 34,38 Z" fill="#d97706" />
+                <circle cx="35" cy="28" r="3.5" fill="#ffafcc" />
+                <circle cx="65" cy="28" r="3.5" fill="#ffafcc" />
+                ${getFaceDetailsSVG(40, 46, { blush: true, blushColor: '#ff8fab' })}
+              </svg>`;
+
+          case 'grandpa':
+            return `
+              <svg viewBox="${viewBox}" aria-hidden="true">
+                ${!isPortrait ? `
+                  <!-- Trousers & Shoes -->
+                  <rect x="37" y="104" width="10.5" height="38" rx="4" fill="#6c757d" />
+                  <rect x="52.5" y="104" width="10.5" height="38" rx="4" fill="#6c757d" />
+                  <ellipse cx="41" cy="144" rx="8.5" ry="5" fill="#495057" />
+                  <ellipse cx="59" cy="144" rx="8.5" ry="5" fill="#495057" />
+                  <!-- Arms -->
+                  <path d="M31,64 L22,95" stroke="#f4a261" stroke-width="7.5" stroke-linecap="round" />
+                  <path d="M69,64 L78,95" stroke="#f4a261" stroke-width="7.5" stroke-linecap="round" />
+                  <!-- Cozy Cardigan Sweater -->
+                  <rect x="31" y="60" width="38" height="46" rx="10" fill="#f4a261" />
+                  <polygon points="43,60 57,60 50,82" fill="#fffdf9" />
+                  <!-- Walking Cane -->
+                  <path d="M80,94 L80,144 M74,94 Q80,87 86,94" fill="none" stroke="#7f5539" stroke-width="4" stroke-linecap="round" />
+                ` : `
+                  <path d="M22,74 Q26,58 50,58 Q74,58 78,74 Z" fill="#f4a261" />
+                `}
+                <!-- Neck & Face -->
+                <rect x="44" y="50" width="12" height="11" rx="4" fill="#f1c2a5" />
+                <circle cx="50" cy="36" r="17.5" fill="#f1c2a5" />
+                <!-- Silver Side Hair -->
+                <path d="M32,35 Q31,24 38,22 Q36,30 35,36 Z" fill="#dee2e6" />
+                <path d="M68,35 Q69,24 62,22 Q64,30 65,36 Z" fill="#dee2e6" />
+                <!-- Round Glasses -->
+                <circle cx="43.5" cy="36" r="5.5" fill="none" stroke="#495057" stroke-width="2" />
+                <circle cx="56.5" cy="36" r="5.5" fill="none" stroke="#495057" stroke-width="2" />
+                <line x1="49" y1="36" x2="51" y2="36" stroke="#495057" stroke-width="2" />
+                ${getFaceDetailsSVG(36, 46, { mustache: true })}
+              </svg>`;
+
+          case 'grandma':
+            return `
+              <svg viewBox="${viewBox}" aria-hidden="true">
+                <!-- Silver Hair Bun on Top -->
+                <circle cx="50" cy="15" r="9" fill="#e9ecef" />
+                ${!isPortrait ? `
+                  <!-- Legs & Shoes -->
+                  <rect x="40" y="114" width="8" height="28" rx="4" fill="#f4cbb2" />
+                  <rect x="52" y="114" width="8" height="28" rx="4" fill="#f4cbb2" />
+                  <ellipse cx="43" cy="144" rx="8" ry="5" fill="#6d597a" />
+                  <ellipse cx="57" cy="144" rx="8" ry="5" fill="#6d597a" />
+                  <!-- Arms -->
+                  <path d="M33,66 L23,94" stroke="#84a59d" stroke-width="7" stroke-linecap="round" />
+                  <path d="M67,66 L77,94" stroke="#84a59d" stroke-width="7" stroke-linecap="round" />
+                  <!-- Sage Dress & Pearl Necklace -->
+                  <path d="M34,62 L66,62 L74,116 L26,116 Z" fill="#84a59d" />
+                  <path d="M40,63 Q50,71 60,63" fill="none" stroke="#ffffff" stroke-width="3" stroke-dasharray="3 2" />
+                ` : `
+                  <path d="M24,74 Q28,58 50,58 Q72,58 76,74 Z" fill="#84a59d" />
+                `}
+                <!-- Neck & Face -->
+                <rect x="45" y="50" width="10" height="12" rx="4" fill="#f4cbb2" />
+                <circle cx="50" cy="36" r="17" fill="#f4cbb2" />
+                <!-- Curly Silver Hair -->
+                <path d="M33,35 Q34,19 50,19 Q66,19 67,35 Q58,26 50,26 Q42,26 33,35 Z" fill="#e9ecef" />
+                <!-- Glasses -->
+                <circle cx="44" cy="36" r="5" fill="none" stroke="#6d597a" stroke-width="1.8" />
+                <circle cx="56" cy="36" r="5" fill="none" stroke="#6d597a" stroke-width="1.8" />
+                <line x1="49" y1="36" x2="51" y2="36" stroke="#6d597a" stroke-width="1.8" />
+                ${getFaceDetailsSVG(36, 44, { blush: true })}
+              </svg>`;
+
+          default:
+            return '';
+        }
+      }
+
+      /* ------------------------------------------------------------------------
+         2. APPLICATION STATE
+         ------------------------------------------------------------------------ */
+      const state = {
+        // Each member is either null (in top bar) or { roomId, x, y }
+        placements: {
+          mother: null,
+          father: null,
+          brother: null,
+          sister: null,
+          grandpa: null,
+          grandma: null
+        },
+        selectedMemberId: null,
+        justPlacedMemberId: null,
+        activeRoomId: 'kitchen',
+        drag: {
+          tracking: false,
+          active: false,
+          pointerId: null,
+          memberId: null,
+          source: null,
+          startX: 0,
+          startY: 0,
+          lastX: 0,
+          lastY: 0,
+          ghostEl: null,
+          hoveredRoomId: null,
+          hoveredHeader: false,
+          autoScrollRaf: null
+        }
+      };
+
+      /* ------------------------------------------------------------------------
+         3. DOM ELEMENT REFERENCES
+         ------------------------------------------------------------------------ */
+      const stickyHeaderEl = document.getElementById('stickyHeader');
+      const familyDockEl = document.getElementById('familyDock');
+      const btnReset = document.getElementById('btnReset');
+      const roomsScrollerEl = document.getElementById('roomsScroller');
+      const btnScrollLeft = document.getElementById('btnScrollLeft');
+      const btnScrollRight = document.getElementById('btnScrollRight');
+      const roomSections = Array.from(document.querySelectorAll('.room-section'));
+
+      /* ------------------------------------------------------------------------
+         4. RENDERING ENGINE
+         ------------------------------------------------------------------------ */
+      function getMemberById(id) {
+        return FAMILY_MEMBERS.find((m) => m.id === id);
+      }
+
+      function getRoomById(id) {
+        return ROOMS.find((r) => r.id === id);
+      }
+
+      function updateActiveRoomUI() {
+        const activeIndex = ROOMS.findIndex((r) => r.id === state.activeRoomId);
+        btnScrollLeft.disabled = activeIndex <= 0;
+        btnScrollRight.disabled = activeIndex >= ROOMS.length - 1;
+      }
+
+      function renderTopBar() {
+        familyDockEl.innerHTML = '';
+
+        FAMILY_MEMBERS.forEach((member) => {
+          const placement = state.placements[member.id];
+          const isSelected = state.selectedMemberId === member.id;
+
+          const card = document.createElement('div');
+          card.className = 'family-card';
+          if (placement) card.classList.add('in-room');
+          if (isSelected) card.classList.add('selected');
+          card.dataset.memberId = member.id;
+          card.setAttribute('role', 'button');
+          card.setAttribute('tabindex', '0');
+          card.setAttribute('aria-label', member.name);
+
+          card.innerHTML = `
+            <div class="avatar-wrap">${getCharacterSVG(member.id, 'portrait')}</div>
+          `;
+
+          // Bind unified pointer drag & tap handler
+          card.addEventListener('pointerdown', (e) => beginPointerInteraction(e, member.id, 'dock'));
+          card.addEventListener('dragstart', (e) => e.preventDefault());
+
+          // Keyboard accessibility
+          card.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleMemberTap(member.id, 'dock');
+            }
+          });
+
+          familyDockEl.appendChild(card);
+        });
+      }
+
+      function renderRooms() {
+        const hasSelection = Boolean(state.selectedMemberId);
+
+        ROOMS.forEach((room) => {
+          const playLayerEl = document.getElementById(`zone-${room.id}`);
+          const sectionEl = document.getElementById(`room-${room.id}`);
+
+          if (!playLayerEl || !sectionEl) return;
+
+          const membersInRoom = FAMILY_MEMBERS.filter((m) => {
+            const p = state.placements[m.id];
+            return p && p.roomId === room.id;
+          });
+
+          // Highlight rooms as valid tap targets when a member is selected
+          sectionEl.classList.toggle('target-ready', hasSelection);
+
+          // Render freely placed family figures at their saved (x%, y%) coordinates
+          playLayerEl.innerHTML = '';
+          membersInRoom.forEach((member) => {
+            const placement = state.placements[member.id];
+            const isSelected = state.selectedMemberId === member.id;
+            const isJustPlaced = state.justPlacedMemberId === member.id;
+
+            const figure = document.createElement('div');
+            figure.className = 'standing-figure';
+            if (isSelected) figure.classList.add('selected');
+            figure.dataset.memberId = member.id;
+            figure.style.left = `${placement.x}%`;
+            figure.style.top = `${placement.y}%`;
+            // Depth ordering by vertical position; selected character floats to front
+            figure.style.zIndex = isSelected ? '90' : String(Math.round(placement.y));
+            figure.setAttribute('role', 'button');
+            figure.setAttribute('tabindex', '0');
+            figure.setAttribute('aria-label', `${member.name} in ${room.name}`);
+
+            figure.innerHTML = `
+              <div class="standing-figure-inner${isJustPlaced ? ' pop-in' : ''}">
+                <div class="figure-actions">
+                  <button type="button" class="btn-fig-action btn-fig-return" title="Return to top bar" aria-label="Return ${member.name} to top bar">✕</button>
+                </div>
+                <div class="standing-svg-box">
+                  ${getCharacterSVG(member.id, 'full')}
+                </div>
+              </div>
+            `;
+
+            // Prevent return button from starting a drag or room tap
+            const returnBtn = figure.querySelector('.btn-fig-return');
+            returnBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+            returnBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              returnMemberToTop(member.id);
+            });
+
+            // Unified pointer drag & tap on placed figure
+            figure.addEventListener('pointerdown', (e) => {
+              if (e.target.closest('.figure-actions')) return;
+              e.stopPropagation();
+              beginPointerInteraction(e, member.id, 'room');
+            });
+            figure.addEventListener('click', (e) => {
+              e.stopPropagation();
+            });
+            figure.addEventListener('dragstart', (e) => e.preventDefault());
+
+            playLayerEl.appendChild(figure);
+          });
+        });
+
+        state.justPlacedMemberId = null;
+      }
+
+      function renderAll() {
+        renderTopBar();
+        renderRooms();
+        updateActiveRoomUI();
+      }
+
+      /* ------------------------------------------------------------------------
+         5. STATE & INTERACTION ACTIONS (SELECT, FREE PLACE, RESET)
+         ------------------------------------------------------------------------ */
+      function selectMember(memberId) {
+        state.selectedMemberId = memberId;
+        renderAll();
+      }
+
+      function handleMemberTap(memberId) {
+        if (state.selectedMemberId === memberId) {
+          selectMember(null);
+        } else {
+          selectMember(memberId);
+        }
+      }
+
+      function computeRoomPercentCoords(roomId, clientX, clientY) {
+        const sectionEl = document.getElementById(`room-${roomId}`);
+        if (!sectionEl || typeof clientX !== 'number' || typeof clientY !== 'number') {
+          return { x: 50, y: 72 };
+        }
+
+        const rect = sectionEl.getBoundingClientRect();
+        const rawX = ((clientX - rect.left) / rect.width) * 100;
+        const rawY = ((clientY - rect.top) / rect.height) * 100;
+
+        // Clamp within visible bounds so characters and controls stay inside the room
+        return {
+          x: Math.max(7, Math.min(93, rawX)),
+          y: Math.max(18, Math.min(86, rawY))
+        };
+      }
+
+      function placeMemberInRoom(memberId, roomId, clientX, clientY) {
+        const member = getMemberById(memberId);
+        const room = getRoomById(roomId);
+        if (!member || !room) return;
+
+        const coords = computeRoomPercentCoords(roomId, clientX, clientY);
+
+        state.placements[memberId] = {
+          roomId,
+          x: coords.x,
+          y: coords.y
+        };
+
+        state.justPlacedMemberId = memberId;
+        state.selectedMemberId = null;
+        renderAll();
+      }
+
+      function returnMemberToTop(memberId) {
+        const member = getMemberById(memberId);
+        if (!member) return;
+
+        state.placements[memberId] = null;
+        if (state.selectedMemberId === memberId) {
+          state.selectedMemberId = null;
+        }
+        renderAll();
+      }
+
+      function resetFamily() {
+        FAMILY_MEMBERS.forEach((member) => {
+          state.placements[member.id] = null;
+        });
+        state.selectedMemberId = null;
+        renderAll();
+      }
+
+      /* ------------------------------------------------------------------------
+         6. HORIZONTAL ROOM SCROLLING, ARROWS & WHEEL SUPPORT
+         ------------------------------------------------------------------------ */
+      function scrollToRoom(roomId) {
+        const targetSection = document.getElementById(`room-${roomId}`);
+        if (!targetSection) return;
+
+        state.activeRoomId = roomId;
+        updateActiveRoomUI();
+
+        const scrollerRect = roomsScrollerEl.getBoundingClientRect();
+        const sectionRect = targetSection.getBoundingClientRect();
+        const targetLeft =
+          roomsScrollerEl.scrollLeft +
+          (sectionRect.left - scrollerRect.left) -
+          (scrollerRect.width - sectionRect.width) / 2;
+
+        roomsScrollerEl.scrollTo({
+          left: Math.max(0, targetLeft),
+          behavior: 'smooth'
+        });
+      }
+
+      function scrollByRoomDelta(delta) {
+        const currentIndex = ROOMS.findIndex((r) => r.id === state.activeRoomId);
+        const nextIndex = Math.max(0, Math.min(ROOMS.length - 1, currentIndex + delta));
+        const nextRoom = ROOMS[nextIndex];
+        if (nextRoom) {
+          scrollToRoom(nextRoom.id);
+        }
+      }
+
+      // Track which room is centered as the user scrolls horizontally
+      function detectCenteredRoom() {
+        const scrollerRect = roomsScrollerEl.getBoundingClientRect();
+        const scrollerCenterX = scrollerRect.left + scrollerRect.width / 2;
+
+        let closestRoomId = state.activeRoomId;
+        let smallestDistance = Infinity;
+
+        roomSections.forEach((section) => {
+          const rect = section.getBoundingClientRect();
+          const sectionCenterX = rect.left + rect.width / 2;
+          const distance = Math.abs(sectionCenterX - scrollerCenterX);
+          if (distance < smallestDistance) {
+            smallestDistance = distance;
+            closestRoomId = section.dataset.roomId;
+          }
+        });
+
+        if (closestRoomId && closestRoomId !== state.activeRoomId) {
+          state.activeRoomId = closestRoomId;
+          updateActiveRoomUI();
+        }
+      }
+
+      let scrollSyncRaf = null;
+      roomsScrollerEl.addEventListener(
+        'scroll',
+        () => {
+          if (scrollSyncRaf) return;
+          scrollSyncRaf = requestAnimationFrame(() => {
+            scrollSyncRaf = null;
+            detectCenteredRoom();
+          });
+        },
+        { passive: true }
+      );
+
+      // Left / Right floating navigation arrows
+      btnScrollLeft.addEventListener('click', () => scrollByRoomDelta(-1));
+      btnScrollRight.addEventListener('click', () => scrollByRoomDelta(1));
+
+      // Translate vertical mouse-wheel scrolling into smooth horizontal room scrolling
+      roomsScrollerEl.addEventListener(
+        'wheel',
+        (e) => {
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+            e.preventDefault();
+            roomsScrollerEl.scrollLeft += e.deltaY;
+          }
+        },
+        { passive: false }
+      );
+
+      window.addEventListener('resize', detectCenteredRoom);
+
+      /* ------------------------------------------------------------------------
+         7. ROOM TAP-TO-PLACE INTERACTION (FREE PLACEMENT AT TAPPED SPOT)
+         ------------------------------------------------------------------------ */
+      roomSections.forEach((section) => {
+        const roomId = section.dataset.roomId;
+
+        // Tap anywhere in a room to place or move the currently selected family member
+        section.addEventListener('click', (e) => {
+          if (e.target.closest('.standing-figure')) return;
+
+          if (state.selectedMemberId) {
+            placeMemberInRoom(state.selectedMemberId, roomId, e.clientX, e.clientY);
+          } else if (state.activeRoomId !== roomId) {
+            // If user taps an adjacent peeking room, smoothly center it
+            scrollToRoom(roomId);
+          }
+        });
+      });
+
+      /* ------------------------------------------------------------------------
+         8. UNIFIED POINTER DRAG-AND-DROP (MOUSE, TOUCH, PEN) + EDGE AUTO-SCROLL
+         ------------------------------------------------------------------------ */
+      const DRAG_THRESHOLD_PX = 8;
+      const AUTO_SCROLL_EDGE_PX = 90;
+      const AUTO_SCROLL_MAX_SPEED = 16;
+
+      function createDragGhost(memberId, clientX, clientY) {
+        const ghost = document.createElement('div');
+        ghost.className = 'drag-ghost';
+        ghost.style.left = `${clientX}px`;
+        ghost.style.top = `${clientY}px`;
+        ghost.innerHTML = `
+          ${getCharacterSVG(memberId, 'full')}
+        `;
+        document.body.appendChild(ghost);
+        return ghost;
+      }
+
+      function clearDragHighlights() {
+        roomSections.forEach((section) => section.classList.remove('drag-over'));
+        stickyHeaderEl.classList.remove('return-drop-hover');
+        state.drag.hoveredRoomId = null;
+        state.drag.hoveredHeader = false;
+      }
+
+      function updateDropTargets(clientX, clientY) {
+        clearDragHighlights();
+
+        const headerRect = stickyHeaderEl.getBoundingClientRect();
+        if (
+          clientX >= headerRect.left &&
+          clientX <= headerRect.right &&
+          clientY >= headerRect.top &&
+          clientY <= headerRect.bottom
+        ) {
+          stickyHeaderEl.classList.add('return-drop-hover');
+          state.drag.hoveredHeader = true;
+          return;
+        }
+
+        const elUnderPointer = document.elementFromPoint(clientX, clientY);
+        const hoveredSection = elUnderPointer ? elUnderPointer.closest('.room-section') : null;
+        if (hoveredSection) {
+          hoveredSection.classList.add('drag-over');
+          state.drag.hoveredRoomId = hoveredSection.dataset.roomId;
+        }
+      }
+
+      function runAutoScrollLoop() {
+        if (!state.drag.active) {
+          state.drag.autoScrollRaf = null;
+          return;
+        }
+
+        const scrollerRect = roomsScrollerEl.getBoundingClientRect();
+        const { lastX, lastY } = state.drag;
+
+        if (lastY >= scrollerRect.top && lastY <= scrollerRect.bottom) {
+          const distFromLeft = lastX - scrollerRect.left;
+          const distFromRight = scrollerRect.right - lastX;
+
+          if (distFromLeft < AUTO_SCROLL_EDGE_PX && distFromLeft >= 0) {
+            const ratio = (AUTO_SCROLL_EDGE_PX - distFromLeft) / AUTO_SCROLL_EDGE_PX;
+            roomsScrollerEl.scrollLeft -= Math.ceil(ratio * AUTO_SCROLL_MAX_SPEED);
+            updateDropTargets(lastX, lastY);
+          } else if (distFromRight < AUTO_SCROLL_EDGE_PX && distFromRight >= 0) {
+            const ratio = (AUTO_SCROLL_EDGE_PX - distFromRight) / AUTO_SCROLL_EDGE_PX;
+            roomsScrollerEl.scrollLeft += Math.ceil(ratio * AUTO_SCROLL_MAX_SPEED);
+            updateDropTargets(lastX, lastY);
+          }
+        }
+
+        state.drag.autoScrollRaf = requestAnimationFrame(runAutoScrollLoop);
+      }
+
+      function beginPointerInteraction(e, memberId, source) {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+        state.drag.tracking = true;
+        state.drag.active = false;
+        state.drag.pointerId = e.pointerId;
+        state.drag.memberId = memberId;
+        state.drag.source = source;
+        state.drag.startX = e.clientX;
+        state.drag.startY = e.clientY;
+        state.drag.lastX = e.clientX;
+        state.drag.lastY = e.clientY;
+      }
+
+      function handleGlobalPointerMove(e) {
+        if (!state.drag.tracking || e.pointerId !== state.drag.pointerId) return;
+
+        state.drag.lastX = e.clientX;
+        state.drag.lastY = e.clientY;
+
+        if (!state.drag.active) {
+          const dx = e.clientX - state.drag.startX;
+          const dy = e.clientY - state.drag.startY;
+          if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+
+          state.drag.active = true;
+          roomsScrollerEl.classList.add('dragging-autoscroll');
+          state.drag.ghostEl = createDragGhost(state.drag.memberId, e.clientX, e.clientY);
+
+          // Dim the original placed character while dragging it
+          if (state.drag.source === 'room') {
+            const sourceEl = document.querySelector(`.standing-figure[data-member-id="${state.drag.memberId}"]`);
+            if (sourceEl) sourceEl.classList.add('dragging-source');
+          }
+
+          if (!state.drag.autoScrollRaf) {
+            state.drag.autoScrollRaf = requestAnimationFrame(runAutoScrollLoop);
+          }
+        }
+
+        if (state.drag.ghostEl) {
+          state.drag.ghostEl.style.left = `${e.clientX}px`;
+          state.drag.ghostEl.style.top = `${e.clientY}px`;
+        }
+
+        updateDropTargets(e.clientX, e.clientY);
+      }
+
+      function finishPointerInteraction(e, wasCancelled) {
+        if (!state.drag.tracking || e.pointerId !== state.drag.pointerId) return;
+
+        const wasDragging = state.drag.active;
+        const memberId = state.drag.memberId;
+        const source = state.drag.source;
+        const hoveredRoomId = state.drag.hoveredRoomId;
+        const hoveredHeader = state.drag.hoveredHeader;
+        const dropX = e.clientX;
+        const dropY = e.clientY;
+
+        if (state.drag.ghostEl) {
+          state.drag.ghostEl.remove();
+          state.drag.ghostEl = null;
+        }
+
+        if (state.drag.autoScrollRaf) {
+          cancelAnimationFrame(state.drag.autoScrollRaf);
+          state.drag.autoScrollRaf = null;
+        }
+
+        const dimmedEl = document.querySelector('.standing-figure.dragging-source');
+        if (dimmedEl) dimmedEl.classList.remove('dragging-source');
+
+        roomsScrollerEl.classList.remove('dragging-autoscroll');
+        clearDragHighlights();
+
+        state.drag.tracking = false;
+        state.drag.active = false;
+        state.drag.pointerId = null;
+        state.drag.memberId = null;
+        state.drag.source = null;
+
+        if (wasCancelled) return;
+
+        if (wasDragging) {
+          if (hoveredHeader) {
+            returnMemberToTop(memberId);
+          } else if (hoveredRoomId) {
+            placeMemberInRoom(memberId, hoveredRoomId, dropX, dropY);
+          }
+          detectCenteredRoom();
+        } else {
+          handleMemberTap(memberId, source);
+        }
+      }
+
+      window.addEventListener('pointermove', handleGlobalPointerMove);
+      window.addEventListener('pointerup', (e) => finishPointerInteraction(e, false));
+      window.addEventListener('pointercancel', (e) => finishPointerInteraction(e, true));
+
+      /* ------------------------------------------------------------------------
+         9. UTILITY BUTTONS
+         ------------------------------------------------------------------------ */
+      btnReset.addEventListener('click', resetFamily);
+
+      /* ------------------------------------------------------------------------
+         10. INITIAL RENDER
+         ------------------------------------------------------------------------ */
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
