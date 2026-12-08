@@ -1,0 +1,2290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Family House Interactive Explorer</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    /* ==========================================================================
+       1. RESET & FULL-VIEWPORT FLEX LAYOUT
+       ========================================================================== */
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      background: #f6f1e7;
+      color: #2d3142;
+      font-family: 'Inter', 'Nunito', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    /* ==========================================================================
+       2. LARGE, HIGH-VISIBILITY TOP FAMILY DOCK & UTILITY BUTTONS
+       ========================================================================== */
+    .top-bar {
+      flex-shrink: 0;
+      width: 100%;
+      background: linear-gradient(180deg, #fffdf9 0%, #f4e8d1 100%);
+      border-bottom: 5px solid #d4a373;
+      box-shadow: 0 8px 24px rgba(45, 49, 66, 0.14);
+      padding: clamp(10px, 1.6dvh, 16px) clamp(12px, 2vw, 24px);
+      z-index: 50;
+      transition: background-color 0.18s ease, border-color 0.18s ease;
+    }
+
+    .top-bar.return-drop-hover {
+      background: #ffe9e2;
+      border-bottom-color: #e76f51;
+    }
+
+    .top-bar-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: clamp(10px, 1.8vw, 22px);
+    }
+
+    .family-dock {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(10px, 1.5vw, 20px);
+      overflow-x: auto;
+      background: rgba(255, 255, 255, 0.84);
+      border: 3px solid #e5d2b0;
+      border-radius: 26px;
+      padding: clamp(8px, 1.2dvh, 12px) clamp(10px, 1.6vw, 20px);
+      box-shadow: inset 0 2px 8px rgba(156, 102, 68, 0.1);
+      scrollbar-width: none;
+    }
+
+    .family-dock::-webkit-scrollbar {
+      display: none;
+    }
+
+    .family-card {
+      flex-shrink: 0;
+      width: clamp(82px, min(11.5vw, 14.5dvh), 124px);
+      height: clamp(82px, min(11.5vw, 14.5dvh), 124px);
+      padding: 6px;
+      border-radius: 24px;
+      background: #ffffff;
+      border: 4px solid #d4a373;
+      box-shadow: 0 6px 16px rgba(45, 49, 66, 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+      touch-action: none;
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease, filter 0.16s ease;
+    }
+
+    .family-card[data-member-id="mother"] { background: #fff2f2; border-color: #f28482; }
+    .family-card[data-member-id="father"] { background: #eef8ff; border-color: #4ea8de; }
+    .family-card[data-member-id="brother"] { background: #eefaf3; border-color: #52b788; }
+    .family-card[data-member-id="sister"] { background: #f5efff; border-color: #b892ff; }
+    .family-card[data-member-id="grandpa"] { background: #fff5e8; border-color: #f4a261; }
+    .family-card[data-member-id="grandma"] { background: #eef7f5; border-color: #84a59d; }
+
+    .family-card:hover {
+      transform: translateY(-4px) scale(1.04);
+      box-shadow: 0 10px 20px rgba(45, 49, 66, 0.2);
+    }
+
+    .family-card:active {
+      cursor: grabbing;
+    }
+
+    .family-card.in-room {
+      opacity: 0.4;
+      border-style: dashed;
+      filter: saturate(0.55);
+      box-shadow: none;
+    }
+
+    .family-card.selected {
+      opacity: 1;
+      border-style: solid;
+      border-color: #2b7bb9;
+      filter: none;
+      transform: translateY(-5px) scale(1.08);
+      box-shadow: 0 0 0 5px rgba(78, 168, 222, 0.35), 0 12px 22px rgba(45, 49, 66, 0.22);
+    }
+
+    .avatar-img {
+      width: 92%;
+      height: 92%;
+      object-fit: contain;
+      display: block;
+      pointer-events: none;
+      filter: drop-shadow(0 2px 3px rgba(45, 49, 66, 0.12));
+    }
+
+    .utility-controls {
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .btn-util {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 44px;
+      min-width: 112px;
+      padding: 8px 16px;
+      border-radius: 16px;
+      font-family: inherit;
+      font-size: 0.98rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+    }
+
+    .btn-spin-open {
+      border: 3px solid #f4a261;
+      background: #fff7eb;
+      color: #c86d1f;
+      box-shadow: 0 4px 10px rgba(244, 162, 97, 0.2);
+    }
+
+    .btn-spin-open:hover {
+      background: #ffedd5;
+      transform: translateY(-2px);
+    }
+
+    .btn-reset {
+      border: 3px solid #e76f51;
+      background: #fff5f2;
+      color: #c8553d;
+      box-shadow: 0 4px 10px rgba(231, 111, 81, 0.16);
+    }
+
+    .btn-reset:hover {
+      background: #ffe8e1;
+      transform: translateY(-2px);
+    }
+
+    .btn-qr-open {
+      border: 3px solid #4ea8de;
+      background: #eef8ff;
+      color: #2b7bb9;
+      box-shadow: 0 4px 10px rgba(78, 168, 222, 0.2);
+    }
+
+    .btn-qr-open:hover {
+      background: #d8efff;
+      transform: translateY(-2px);
+    }
+
+    .btn-util:active {
+      transform: scale(0.96);
+    }
+
+    /* ==========================================================================
+       QR CODE SHARE MODAL (FOR KIDS' ACCESS WITHOUT SPIN)
+       ========================================================================== */
+    .qr-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 320;
+      background: rgba(45, 49, 66, 0.52);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      transition: opacity 0.2s ease, visibility 0.2s ease;
+    }
+
+    .qr-overlay.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .qr-card {
+      position: relative;
+      width: 100%;
+      max-width: 400px;
+      background: #fffdf9;
+      border: 5px solid #4ea8de;
+      border-radius: 30px;
+      padding: 28px 24px 24px;
+      box-shadow: 0 22px 48px rgba(45, 49, 66, 0.28);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      text-align: center;
+    }
+
+    .qr-close-btn {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 3px solid #dfd2bc;
+      background: #ffffff;
+      color: #5c6378;
+      font-size: 1.2rem;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+    }
+
+    .qr-close-btn:hover {
+      background: #fff2f0;
+      color: #e76f51;
+      transform: scale(1.08);
+    }
+
+    .qr-title {
+      margin: 0;
+      font-size: 1.35rem;
+      font-weight: 900;
+      color: #2d3142;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .qr-subtitle {
+      margin: 0;
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: #5c6378;
+      line-height: 1.4;
+    }
+
+    .qr-box {
+      padding: 16px;
+      background: #ffffff;
+      border: 4px solid #e5dec9;
+      border-radius: 22px;
+      box-shadow: 0 6px 18px rgba(45, 49, 66, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 256px;
+      min-height: 256px;
+    }
+
+    .qr-box img,
+    .qr-box canvas {
+      display: block;
+      border-radius: 8px;
+    }
+
+    .qr-url-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .qr-url-input {
+      flex: 1;
+      min-width: 0;
+      padding: 10px 12px;
+      border-radius: 14px;
+      border: 2.5px solid #dfd2bc;
+      background: #f6f1e7;
+      color: #2d3142;
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+
+    .btn-copy-link {
+      flex-shrink: 0;
+      padding: 10px 14px;
+      min-height: 42px;
+      border-radius: 14px;
+      border: 3px solid #52b788;
+      background: #eefaf3;
+      color: #2d6a4f;
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.14s ease, background-color 0.14s ease;
+    }
+
+    .btn-copy-link:hover {
+      background: #d8f3dc;
+    }
+
+    .btn-copy-link:active {
+      transform: scale(0.96);
+    }
+
+    /* Kid-mode hide rules (no spin wheel or spin button) */
+    body.kids-mode #rouletteOverlay,
+    body.kids-mode #btnOpenRoulette,
+    body.kids-mode #btnOpenQr {
+      display: none !important;
+    }
+
+    /* ==========================================================================
+       3. HORIZONTALLY SCROLLABLE HOUSE ROOM STAGE
+       ========================================================================== */
+    .stage-wrapper {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      overflow: hidden;
+      display: flex;
+      align-items: stretch;
+    }
+
+    .scroll-arrow-btn {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 30;
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      border: 3px solid #e5dec9;
+      background: rgba(255, 253, 249, 0.94);
+      color: #2d3142;
+      font-size: 1.25rem;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(45, 49, 66, 0.18);
+      transition: transform 0.14s ease, background-color 0.14s ease, opacity 0.18s ease;
+    }
+
+    .scroll-arrow-left { left: 14px; }
+    .scroll-arrow-right { right: 14px; }
+
+    .scroll-arrow-btn:hover:not(:disabled) {
+      background: #eef8ff;
+      border-color: #4ea8de;
+      transform: translateY(-50%) scale(1.08);
+    }
+
+    .scroll-arrow-btn:active:not(:disabled) {
+      transform: translateY(-50%) scale(0.95);
+    }
+
+    .scroll-arrow-btn:disabled {
+      opacity: 0.28;
+      cursor: default;
+    }
+
+    .rooms-scroller {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: row;
+      align-items: stretch;
+      gap: 18px;
+      padding: 14px 4%;
+      overflow-x: auto;
+      overflow-y: hidden;
+      scroll-snap-type: x mandatory;
+      scroll-behavior: smooth;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .rooms-scroller.dragging-autoscroll {
+      scroll-snap-type: none;
+      scroll-behavior: auto;
+    }
+
+    .rooms-scroller::-webkit-scrollbar { height: 10px; }
+    .rooms-scroller::-webkit-scrollbar-track { background: #ebe3d3; }
+    .rooms-scroller::-webkit-scrollbar-thumb { background: #c7b89e; border-radius: 999px; }
+
+    .room-section {
+      position: relative;
+      flex: 0 0 92%;
+      height: 100%;
+      scroll-snap-align: center;
+      border-radius: 26px;
+      overflow: hidden;
+      border: 4px solid #e5dec9;
+      background: #fffdf9;
+      box-shadow: 0 12px 28px rgba(45, 49, 66, 0.12);
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .room-section.target-ready {
+      cursor: pointer;
+      border-color: #8ecae6;
+      box-shadow: 0 0 0 4px rgba(78, 168, 222, 0.22), 0 12px 28px rgba(45, 49, 66, 0.12);
+    }
+
+    .room-section.drag-over {
+      border-color: #52b788;
+      box-shadow: 0 0 0 6px rgba(82, 183, 136, 0.32), 0 14px 32px rgba(45, 49, 66, 0.16);
+    }
+
+    .room-bg-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      pointer-events: none;
+    }
+
+    .room-play-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 5;
+    }
+
+    /* ==========================================================================
+       4. PLACED FAMILY FIGURES & DRAG GHOST
+       ========================================================================== */
+    .standing-figure {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+      transition: opacity 0.16s ease;
+    }
+
+    .standing-figure:active { cursor: grabbing; }
+    .standing-figure.dragging-source { opacity: 0.26; }
+
+    .standing-figure-inner {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .standing-figure-inner.pop-in {
+      animation: figurePopIn 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    @keyframes figurePopIn {
+      0% { transform: scale(0.65); opacity: 0.4; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .standing-img-box {
+      width: clamp(82px, 14dvh, 132px);
+      height: clamp(126px, 22dvh, 204px);
+      filter: drop-shadow(0 6px 10px rgba(45, 49, 66, 0.22));
+      transition: transform 0.16s ease, filter 0.16s ease;
+    }
+
+    .standing-img-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      pointer-events: none;
+    }
+
+    .standing-figure:hover .standing-img-box {
+      transform: translateY(-3px) scale(1.03);
+    }
+
+    .standing-figure.selected .standing-img-box {
+      transform: scale(1.07);
+      filter: drop-shadow(0 0 12px rgba(78, 168, 222, 0.7)) drop-shadow(0 8px 14px rgba(45, 49, 66, 0.24));
+    }
+
+    .figure-actions {
+      position: absolute;
+      top: -14px;
+      right: -6px;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(4px);
+      transition: opacity 0.15s ease, transform 0.15s ease;
+    }
+
+    .standing-figure:hover .figure-actions,
+    .standing-figure.selected .figure-actions,
+    .standing-figure:focus-within .figure-actions {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+
+    .btn-fig-action {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 2.5px solid #ffffff;
+      background: #e76f51;
+      color: #ffffff;
+      font-size: 0.88rem;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 3px 8px rgba(45, 49, 66, 0.25);
+      transition: transform 0.14s ease, background-color 0.14s ease;
+    }
+
+    .btn-fig-action:hover {
+      background: #c8553d;
+      transform: scale(1.12);
+    }
+
+    .drag-ghost {
+      position: fixed;
+      z-index: 200;
+      pointer-events: none;
+      width: clamp(90px, 15dvh, 138px);
+      height: clamp(138px, 23dvh, 212px);
+      transform: translate(-50%, -50%) scale(1.08);
+      filter: drop-shadow(0 16px 24px rgba(45, 49, 66, 0.3));
+    }
+
+    .drag-ghost img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    /* ==========================================================================
+       5. STATIC BOTTOM ROOM SELECTION BAR
+       ========================================================================== */
+    .room-nav-bar {
+      flex-shrink: 0;
+      width: 100%;
+      background: linear-gradient(180deg, #fffdf9 0%, #f4e8d1 100%);
+      border-top: 4px solid #d4a373;
+      box-shadow: 0 -6px 18px rgba(45, 49, 66, 0.1);
+      padding: clamp(8px, 1.2dvh, 12px) clamp(10px, 1.8vw, 22px);
+      z-index: 40;
+    }
+
+    .room-nav-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      gap: clamp(6px, 0.9vw, 12px);
+    }
+
+    .room-nav-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: clamp(44px, 5.8dvh, 56px);
+      padding: 8px 10px;
+      border-radius: 16px;
+      border: 3px solid #dfd2bc;
+      background: #ffffff;
+      color: #2d3142;
+      font-family: inherit;
+      font-size: clamp(0.82rem, 1.25vw, 1.02rem);
+      font-weight: 800;
+      white-space: nowrap;
+      cursor: pointer;
+      box-shadow: 0 3px 8px rgba(45, 49, 66, 0.08);
+      transition: transform 0.14s ease, background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+    }
+
+    .room-nav-btn:hover {
+      background: #eef8ff;
+      border-color: #8ecae6;
+      transform: translateY(-2px);
+      box-shadow: 0 6px 14px rgba(78, 168, 222, 0.2);
+    }
+
+    .room-nav-btn:active {
+      transform: scale(0.96);
+    }
+
+    .room-nav-btn.active {
+      background: linear-gradient(180deg, #5ab4eb 0%, #3b93cc 100%);
+      border-color: #2b7bb9;
+      color: #ffffff;
+      transform: translateY(-2px);
+      box-shadow: 0 6px 16px rgba(43, 123, 185, 0.34);
+    }
+
+    .room-nav-icon {
+      font-size: clamp(1.05rem, 1.6vw, 1.3rem);
+      line-height: 1;
+    }
+
+    /* ==========================================================================
+       6. FULL-SCREEN, HIGH-VISIBILITY FAMILY ROULETTE OVERLAY
+       ========================================================================== */
+    .roulette-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 300;
+      background: radial-gradient(circle at 50% 45%, #fffef9 0%, #f5ebd6 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(14px, 2.4dvh, 26px);
+      padding: clamp(14px, 2.5dvh, 28px);
+      transition: opacity 0.22s ease, visibility 0.22s ease;
+    }
+
+    .roulette-heading {
+      margin: 0;
+      font-size: clamp(2rem, 5.2dvh, 3.5rem);
+      font-weight: 900;
+      color: #2d3142;
+      text-align: center;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      padding: 0 56px;
+    }
+
+    .roulette-overlay.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .roulette-close-btn {
+      position: absolute;
+      top: clamp(14px, 2.4dvh, 24px);
+      right: clamp(14px, 2.4vw, 28px);
+      width: clamp(48px, 6.5dvh, 60px);
+      height: clamp(48px, 6.5dvh, 60px);
+      border-radius: 50%;
+      border: 4px solid #dfd2bc;
+      background: #ffffff;
+      color: #5c6378;
+      font-size: 1.55rem;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(45, 49, 66, 0.14);
+      z-index: 10;
+      transition: transform 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+    }
+
+    .roulette-close-btn:hover {
+      background: #fff2f0;
+      color: #e76f51;
+      transform: scale(1.08);
+    }
+
+    .roulette-stage {
+      width: 100%;
+      max-width: 1220px;
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(28px, 5.5vw, 72px);
+    }
+
+    .roulette-wheel-wrap {
+      position: relative;
+      width: min(60dvh, 50vw, 490px);
+      height: min(60dvh, 50vw, 490px);
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .roulette-pointer {
+      position: absolute;
+      top: -22px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      width: clamp(44px, 6.5dvh, 58px);
+      height: clamp(54px, 8dvh, 72px);
+      filter: drop-shadow(0 8px 12px rgba(45, 49, 66, 0.28));
+      pointer-events: none;
+    }
+
+    .roulette-wheel-rotor {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      border: 12px solid #d4a373;
+      box-shadow: 0 0 0 6px #ebe3d3, 0 22px 46px rgba(45, 49, 66, 0.22);
+      background: conic-gradient(
+        from -30deg,
+        #ffe0e0 0deg 60deg,
+        #d8efff 60deg 120deg,
+        #daf5e6 120deg 180deg,
+        #ebe0ff 180deg 240deg,
+        #ffebd2 240deg 300deg,
+        #dcefed 300deg 360deg
+      );
+      overflow: hidden;
+      will-change: transform;
+    }
+
+    .roulette-spoke {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      width: 5px;
+      height: 50%;
+      margin-left: -2.5px;
+      background: #ffffff;
+      transform-origin: 50% 100%;
+      pointer-events: none;
+    }
+
+    .roulette-badge {
+      position: absolute;
+      width: 28%;
+      height: 28%;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 4px solid #e5dec9;
+      box-shadow: 0 6px 14px rgba(45, 49, 66, 0.16);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3.5%;
+      transform: translate(-50%, -50%);
+      transition: opacity 0.2s ease, filter 0.2s ease;
+    }
+
+    .roulette-badge.used {
+      opacity: 0.35;
+      filter: grayscale(0.75);
+    }
+
+    .roulette-badge img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      pointer-events: none;
+    }
+
+    .roulette-hub {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 15%;
+      height: 15%;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: #ffffff;
+      border: 6px solid #d4a373;
+      box-shadow: 0 6px 14px rgba(45, 49, 66, 0.22);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .roulette-hub-dot {
+      width: 44%;
+      height: 44%;
+      border-radius: 50%;
+      background: #f4a261;
+    }
+
+    .roulette-side-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(18px, 3dvh, 28px);
+      min-width: clamp(220px, 26vw, 310px);
+    }
+
+    .roulette-result-box {
+      width: clamp(170px, 28dvh, 250px);
+      height: clamp(170px, 28dvh, 250px);
+      border-radius: 36px;
+      background: #ffffff;
+      border: 5px dashed #d4a373;
+      box-shadow: 0 12px 28px rgba(45, 49, 66, 0.12);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s ease, background-color 0.2s ease;
+    }
+
+    .roulette-result-box.has-winner {
+      border-style: solid;
+      border-color: #52b788;
+      background: #f2fbf6;
+      transform: scale(1.05);
+      box-shadow: 0 16px 34px rgba(82, 183, 136, 0.28);
+    }
+
+    .roulette-result-placeholder {
+      font-size: clamp(3.4rem, 7dvh, 5rem);
+      font-weight: 900;
+      color: #c7b89e;
+      line-height: 1;
+    }
+
+    .roulette-result-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    .roulette-actions {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: clamp(12px, 2dvh, 18px);
+      width: 100%;
+    }
+
+    .btn-roulette {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      width: 100%;
+      min-height: clamp(64px, 9.5dvh, 84px);
+      padding: 16px 28px;
+      border-radius: 26px;
+      border: 4px solid transparent;
+      font-family: inherit;
+      font-size: clamp(1.35rem, 2.6dvh, 1.85rem);
+      font-weight: 900;
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+    }
+
+    .btn-roulette:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    .btn-roulette:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+
+    .btn-roulette-spin {
+      background: linear-gradient(180deg, #ffbe55 0%, #f4a261 100%);
+      border-color: #e76f51;
+      color: #ffffff;
+      text-shadow: 0 2px 4px rgba(164, 65, 36, 0.35);
+      box-shadow: 0 10px 22px rgba(231, 111, 81, 0.32);
+    }
+
+    .btn-roulette-go {
+      background: linear-gradient(180deg, #62c997 0%, #40916c 100%);
+      border-color: #2d6a4f;
+      color: #ffffff;
+      text-shadow: 0 2px 4px rgba(27, 67, 50, 0.35);
+      box-shadow: 0 10px 22px rgba(64, 145, 108, 0.32);
+    }
+
+    @media (max-width: 760px) {
+      .top-bar { padding: 10px 10px; }
+      .top-bar-inner { flex-direction: column; align-items: stretch; gap: 8px; }
+      .family-dock { justify-content: flex-start; padding: 8px 10px; gap: 8px; border-radius: 20px; }
+      .family-card { width: 76px; height: 76px; border-radius: 18px; }
+      .utility-controls { flex-direction: row; justify-content: center; }
+      .btn-util { flex: 1; min-height: 40px; padding: 8px 12px; font-size: 0.92rem; }
+      .scroll-arrow-btn { width: 42px; height: 42px; font-size: 1.05rem; }
+      .rooms-scroller { padding: 10px 3%; gap: 12px; }
+      .room-section { flex: 0 0 94%; border-radius: 20px; }
+      .room-nav-bar { padding: 8px 8px; }
+      .room-nav-inner { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+      .room-nav-btn { min-height: 40px; padding: 6px 4px; border-radius: 12px; font-size: 0.78rem; gap: 4px; }
+      .room-nav-icon { font-size: 0.98rem; }
+      .btn-fig-action { width: 26px; height: 26px; font-size: 0.78rem; }
+
+      .roulette-heading { font-size: clamp(1.45rem, 6vw, 2.1rem); padding: 0 46px; }
+      .roulette-stage { flex-direction: column; gap: 16px; }
+      .roulette-wheel-wrap { width: min(70vw, 40dvh, 340px); height: min(70vw, 40dvh, 340px); }
+      .roulette-side-panel { flex-direction: row; width: 100%; max-width: 400px; gap: 14px; }
+      .roulette-result-box { width: 126px; height: 126px; border-radius: 26px; flex-shrink: 0; }
+      .roulette-actions { flex: 1; gap: 10px; }
+      .btn-roulette { min-height: 54px; padding: 10px 16px; border-radius: 18px; font-size: 1.15rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- FULL-SCREEN FAMILY ROULETTE OVERLAY -->
+  <div class="roulette-overlay" id="rouletteOverlay" role="dialog" aria-modal="true" aria-label="Family Roulette">
+    <button type="button" class="roulette-close-btn" id="btnCloseRoulette" aria-label="Close Roulette" title="Close">✕</button>
+
+    <h1 class="roulette-heading">Where is __________?</h1>
+
+    <div class="roulette-stage">
+      <div class="roulette-wheel-wrap">
+        <svg class="roulette-pointer" viewBox="0 0 48 60" aria-hidden="true">
+          <path d="M24,58 L6,22 A20,20 0 1,1 42,22 Z" fill="#e76f51" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" />
+          <circle cx="24" cy="21" r="7" fill="#ffe66d" />
+        </svg>
+        <div class="roulette-wheel-rotor" id="rouletteRotor"></div>
+      </div>
+
+      <div class="roulette-side-panel">
+        <div class="roulette-result-box" id="rouletteResultBox">
+          <span class="roulette-result-placeholder">?</span>
+        </div>
+        <div class="roulette-actions">
+          <button type="button" class="btn-roulette btn-roulette-spin" id="btnSpinWheel">
+            <span>🎡</span> Spin
+          </button>
+          <button type="button" class="btn-roulette btn-roulette-go" id="btnConfirmWinner" hidden>
+            <span>✓</span> Go
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- QR CODE MODAL FOR KIDS' ACCESS (WITHOUT SPIN) -->
+  <div class="qr-overlay hidden" id="qrOverlay" role="dialog" aria-modal="true" aria-label="Kids Access QR Code">
+    <div class="qr-card">
+      <button type="button" class="qr-close-btn" id="btnCloseQr" aria-label="Close QR Code" title="Close">✕</button>
+      <h2 class="qr-title"><span>📱</span> Kids' House Link</h2>
+      <p class="qr-subtitle">Scan this QR code to open the house explorer without the Spin wheel.</p>
+      <div class="qr-box" id="qrCodeContainer" aria-label="QR Code"></div>
+      <div class="qr-url-row">
+        <input type="text" class="qr-url-input" id="qrUrlInput" readonly aria-label="Kids Mode URL" />
+        <button type="button" class="btn-copy-link" id="btnCopyQrUrl">Copy</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FIXED TOP BAR: LARGE FAMILY MEMBER DOCK & CONTROLS -->
+  <header class="top-bar" id="topBar">
+    <div class="top-bar-inner">
+      <div class="family-dock" id="familyDock" role="toolbar" aria-label="Family Members"></div>
+      <div class="utility-controls">
+        <button type="button" class="btn-util btn-spin-open" id="btnOpenRoulette" title="Open Family Roulette">
+          <span>🎡</span> Spin
+        </button>
+        <button type="button" class="btn-util btn-qr-open" id="btnOpenQr" title="Show QR Code for Kids">
+          <span>📱</span> QR
+        </button>
+        <button type="button" class="btn-util btn-reset" id="btnReset" title="Return all family members to the top bar">
+          <span>↺</span> Reset
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- HORIZONTALLY SCROLLABLE HOUSE STAGE (8 ILLUSTRATED ROOMS) -->
+  <main class="stage-wrapper" id="stageWrapper">
+    <button type="button" class="scroll-arrow-btn scroll-arrow-left" id="btnScrollLeft" aria-label="Scroll to previous room" title="Previous Room">◀</button>
+    <button type="button" class="scroll-arrow-btn scroll-arrow-right" id="btnScrollRight" aria-label="Scroll to next room" title="Next Room">▶</button>
+
+    <div class="rooms-scroller" id="roomsScroller" role="region" aria-label="Scrollable House Rooms">
+
+      <!-- 1. KITCHEN -->
+      <section class="room-section" id="room-kitchen" data-room-id="kitchen" aria-label="Kitchen">
+        <svg class="room-bg-svg" viewBox="0 0 1200 420" preserveAspectRatio="none" aria-hidden="true">
+          <rect x="0" y="0" width="1200" height="315" fill="#eef8f2" />
+          <rect x="0" y="150" width="1200" height="65" fill="#ffffff" opacity="0.78" />
+          <line x1="0" y1="182" x2="1200" y2="182" stroke="#d8e2dc" stroke-width="2" />
+          <rect x="0" y="315" width="1200" height="105" fill="#f8edeb" />
+          <line x1="0" y1="315" x2="1200" y2="315" stroke="#c9ada7" stroke-width="4" />
+          <g fill="#e8d8d5">
+            <rect x="0" y="317" width="120" height="50" /><rect x="240" y="317" width="120" height="50" /><rect x="480" y="317" width="120" height="50" /><rect x="720" y="317" width="120" height="50" /><rect x="960" y="317" width="120" height="50" />
+            <rect x="120" y="367" width="120" height="53" /><rect x="360" y="367" width="120" height="53" /><rect x="600" y="367" width="120" height="53" /><rect x="840" y="367" width="120" height="53" /><rect x="1080" y="367" width="120" height="53" />
+          </g>
+          <g transform="translate(75, 65)">
+            <rect x="0" y="0" width="138" height="250" rx="16" fill="#a8dadc" stroke="#7fb7be" stroke-width="4" />
+            <line x1="0" y1="88" x2="138" y2="88" stroke="#7fb7be" stroke-width="4" />
+            <rect x="114" y="30" width="8" height="38" rx="4" fill="#ffffff" />
+            <rect x="114" y="108" width="8" height="62" rx="4" fill="#ffffff" />
+            <circle cx="34" cy="38" r="7" fill="#f4a261" />
+            <rect x="52" y="30" width="22" height="26" rx="2" fill="#fffdf9" />
+          </g>
+          <g transform="translate(245, 36)">
+            <rect x="0" y="0" width="225" height="96" rx="10" fill="#f4d58d" stroke="#d4a373" stroke-width="3" />
+            <line x1="112" y1="0" x2="112" y2="96" stroke="#d4a373" stroke-width="3" />
+            <circle cx="98" cy="52" r="5" fill="#9c6644" /><circle cx="126" cy="52" r="5" fill="#9c6644" />
+          </g>
+          <g transform="translate(525, 0)">
+            <rect x="42" y="0" width="56" height="62" fill="#cbd5e1" />
+            <polygon points="10,98 130,98 104,60 36,60" fill="#e2e8f0" stroke="#94a3b8" stroke-width="3" />
+          </g>
+          <g transform="translate(730, 36)">
+            <rect x="0" y="0" width="165" height="110" rx="10" fill="#bce0fd" stroke="#ffffff" stroke-width="7" />
+            <circle cx="128" cy="30" r="14" fill="#ffe66d" />
+            <line x1="82" y1="0" x2="82" y2="110" stroke="#ffffff" stroke-width="5" />
+            <line x1="0" y1="55" x2="165" y2="55" stroke="#ffffff" stroke-width="5" />
+          </g>
+          <g transform="translate(930, 36)">
+            <rect x="0" y="0" width="185" height="96" rx="10" fill="#f4d58d" stroke="#d4a373" stroke-width="3" />
+            <line x1="92" y1="0" x2="92" y2="96" stroke="#d4a373" stroke-width="3" />
+            <circle cx="78" cy="52" r="5" fill="#9c6644" /><circle cx="106" cy="52" r="5" fill="#9c6644" />
+          </g>
+          <g transform="translate(240, 200)">
+            <rect x="0" y="10" width="275" height="105" rx="6" fill="#faedcd" stroke="#d4a373" stroke-width="3" />
+            <rect x="-6" y="0" width="286" height="14" rx="5" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
+            <path d="M95,-2 Q132,22 170,-2 Z" fill="#4ea8de" />
+            <circle cx="116" cy="-7" r="9" fill="#e76f51" /><circle cx="132" cy="-10" r="10" fill="#ffd166" /><circle cx="148" cy="-7" r="9" fill="#52b788" />
+            <g transform="translate(282, 0)">
+              <rect x="0" y="0" width="146" height="115" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="3" />
+              <rect x="20" y="36" width="106" height="60" rx="8" fill="#334155" />
+              <rect x="26" y="25" width="94" height="5" rx="2" fill="#94a3b8" />
+              <circle cx="28" cy="14" r="5" fill="#64748b" /><circle cx="52" cy="14" r="5" fill="#64748b" /><circle cx="94" cy="14" r="5" fill="#64748b" /><circle cx="118" cy="14" r="5" fill="#64748b" />
+              <rect x="42" y="-22" width="52" height="22" rx="4" fill="#e76f51" />
+              <rect x="38" y="-27" width="60" height="6" rx="3" fill="#cbd5e1" />
+              <rect x="62" y="-32" width="12" height="5" rx="2" fill="#64748b" />
+              <path d="M55,-38 Q50,-48 56,-56 M75,-38 Q70,-48 76,-56" fill="none" stroke="#94a3b8" stroke-width="2.5" stroke-linecap="round" opacity="0.65" />
+            </g>
+            <rect x="434" y="10" width="445" height="105" rx="6" fill="#faedcd" stroke="#d4a373" stroke-width="3" />
+            <rect x="430" y="0" width="454" height="14" rx="5" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
+            <path d="M565,0 L565,-26 Q565,-38 578,-38 Q590,-38 590,-24" fill="none" stroke="#94a3b8" stroke-width="6" stroke-linecap="round" />
+            <rect x="530" y="-4" width="88" height="8" rx="3" fill="#94a3b8" />
+            <rect x="745" y="-28" width="32" height="28" rx="8" fill="#bde0fe" />
+            <rect x="751" y="-34" width="20" height="6" rx="3" fill="#ffafcc" />
+          </g>
+        </svg>
+        <div class="room-play-layer" id="zone-kitchen"></div>
+      </section>
+
+      <!-- 2. BEDROOM -->
+      <section class="room-section" id="room-bedroom" data-room-id="bedroom" aria-label="Bedroom">
+        <svg class="room-bg-svg" viewBox="0 0 1200 420" preserveAspectRatio="none" aria-hidden="true">
+          <rect x="0" y="0" width="1200" height="315" fill="#f3effa" />
+          <g fill="#dcd0f2"><circle cx="140" cy="60" r="4" /><circle cx="330" cy="48" r="5" /><circle cx="840" cy="58" r="4" /><circle cx="1070" cy="70" r="5" /></g>
+          <rect x="0" y="315" width="1200" height="105" fill="#e2d9f3" />
+          <line x1="0" y1="315" x2="1200" y2="315" stroke="#b8a9d9" stroke-width="4" />
+          <g transform="translate(85, 52)">
+            <rect x="0" y="0" width="160" height="145" rx="12" fill="#a2d2ff" stroke="#ffffff" stroke-width="8" />
+            <circle cx="112" cy="36" r="15" fill="#ffe66d" /><circle cx="119" cy="32" r="12" fill="#a2d2ff" />
+            <circle cx="45" cy="42" r="3" fill="#ffffff" /><circle cx="64" cy="28" r="2.5" fill="#ffffff" />
+            <line x1="80" y1="0" x2="80" y2="145" stroke="#ffffff" stroke-width="6" /><line x1="0" y1="72" x2="160" y2="72" stroke="#ffffff" stroke-width="6" />
+            <path d="M-12,-4 Q20,70 -6,155 L-22,155 L-22,-4 Z" fill="#ffafcc" /><path d="M172,-4 Q140,70 166,155 L182,155 L182,-4 Z" fill="#ffafcc" />
+          </g>
+          <g transform="translate(300, 226)">
+            <rect x="0" y="10" width="90" height="79" rx="8" fill="#d4a373" stroke="#9c6644" stroke-width="2.5" />
+            <rect x="-4" y="4" width="98" height="10" rx="4" fill="#faedcd" />
+            <circle cx="45" cy="48" r="5" fill="#9c6644" />
+            <rect x="24" y="-14" width="9" height="18" fill="#ffffff" /><polygon points="8,-14 50,-14 40,-42 18,-42" fill="#ffd166" />
+            <circle cx="68" cy="-8" r="11" fill="#ffffff" stroke="#e76f51" stroke-width="3" />
+            <line x1="68" y1="-8" x2="68" y2="-14" stroke="#2d3142" stroke-width="2" /><line x1="68" y1="-8" x2="73" y2="-8" stroke="#2d3142" stroke-width="2" />
+          </g>
+          <g transform="translate(415, 148)">
+            <rect x="0" y="0" width="340" height="115" rx="18" fill="#b08968" stroke="#7f5539" stroke-width="4" />
+            <rect x="26" y="48" width="132" height="46" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
+            <rect x="182" y="48" width="132" height="46" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
+            <rect x="-8" y="86" width="356" height="72" rx="14" fill="#bde0fe" stroke="#8ecae6" stroke-width="3" />
+            <rect x="-8" y="86" width="356" height="18" rx="6" fill="#ffafcc" />
+            <rect x="-8" y="114" width="356" height="12" fill="#ffd166" />
+            <rect x="-12" y="136" width="364" height="32" rx="10" fill="#9c6644" />
+          </g>
+          <g transform="translate(865, 65)">
+            <rect x="0" y="0" width="215" height="250" rx="12" fill="#d4a373" stroke="#9c6644" stroke-width="4" />
+            <rect x="-6" y="-6" width="227" height="14" rx="6" fill="#b08968" stroke="#9c6644" stroke-width="3" />
+            <line x1="107" y1="8" x2="107" y2="210" stroke="#9c6644" stroke-width="3" /><line x1="0" y1="210" x2="215" y2="210" stroke="#9c6644" stroke-width="3" />
+            <circle cx="94" cy="115" r="5" fill="#7f5539" /><circle cx="120" cy="115" r="5" fill="#7f5539" /><circle cx="107" cy="230" r="5" fill="#7f5539" />
+          </g>
+          <ellipse cx="585" cy="364" rx="280" ry="30" fill="#ffafcc" opacity="0.65" stroke="#f28482" stroke-width="3" />
+        </svg>
+        <div class="room-play-layer" id="zone-bedroom"></div>
+      </section>
+
+      <!-- 3. BATHROOM -->
+      <section class="room-section" id="room-bathroom" data-room-id="bathroom" aria-label="Bathroom">
+        <svg class="room-bg-svg" viewBox="0 0 1200 420" preserveAspectRatio="none" aria-hidden="true">
+          <rect x="0" y="0" width="1200" height="315" fill="#e8f6f8" />
+          <rect x="0" y="160" width="1200" height="155" fill="#d4eff4" />
+          <line x1="0" y1="160" x2="1200" y2="160" stroke="#90d5e0" stroke-width="5" />
+          <line x1="0" y1="210" x2="1200" y2="210" stroke="#bce6ed" stroke-width="2" /><line x1="0" y1="260" x2="1200" y2="260" stroke="#bce6ed" stroke-width="2" />
+          <rect x="0" y="315" width="1200" height="105" fill="#cbe8ed" />
+          <line x1="0" y1="315" x2="1200" y2="315" stroke="#7ec4cf" stroke-width="4" />
+          <g transform="translate(70, 175)">
+            <line x1="0" y1="-95" x2="305" y2="-95" stroke="#94a3b8" stroke-width="6" stroke-linecap="round" />
+            <path d="M12,-92 L95,-92 L85,35 L8,35 Z" fill="#ffafcc" opacity="0.88" stroke="#f28482" stroke-width="2" />
+            <path d="M265,35 L265,-75 Q265,-90 245,-90 L232,-80" fill="none" stroke="#94a3b8" stroke-width="6" stroke-linecap="round" />
+            <circle cx="115" cy="30" r="18" fill="#ffffff" /><circle cx="145" cy="24" r="22" fill="#ffffff" /><circle cx="176" cy="30" r="17" fill="#ffffff" />
+            <circle cx="215" cy="24" r="11" fill="#ffd166" /><circle cx="223" cy="14" r="7" fill="#ffd166" /><polygon points="229,14 236,16 229,18" fill="#f4a261" />
+            <path d="M10,36 L295,36 L278,124 Q274,138 258,138 L46,138 Q30,138 26,124 Z" fill="#ffffff" stroke="#94a3b8" stroke-width="3" />
+            <rect x="2" y="30" width="302" height="12" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-width="2.5" />
+            <circle cx="48" cy="140" r="7" fill="#94a3b8" /><circle cx="256" cy="140" r="7" fill="#94a3b8" />
+          </g>
+          <rect x="115" y="338" width="220" height="38" rx="18" fill="#ffafcc" stroke="#f28482" stroke-width="3" />
+          <g transform="translate(505, 48)">
+            <circle cx="95" cy="68" r="58" fill="#e0fbfc" stroke="#ffffff" stroke-width="8" />
+            <line x1="68" y1="45" x2="92" y2="69" stroke="#ffffff" stroke-width="4" stroke-linecap="round" /><line x1="82" y1="39" x2="100" y2="57" stroke="#ffffff" stroke-width="3" stroke-linecap="round" />
+            <path d="M95,158 L95,138 Q95,130 104,130" fill="none" stroke="#94a3b8" stroke-width="5" stroke-linecap="round" />
+            <rect x="132" y="142" width="16" height="16" rx="4" fill="#84a59d" />
+            <rect x="18" y="158" width="154" height="12" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
+            <rect x="26" y="170" width="138" height="98" rx="8" fill="#a8dadc" stroke="#7fb7be" stroke-width="3" />
+            <line x1="95" y1="170" x2="95" y2="268" stroke="#7fb7be" stroke-width="3" />
+          </g>
+          <g transform="translate(765, 128)">
+            <rect x="0" y="0" width="120" height="8" rx="4" fill="#94a3b8" />
+            <rect x="16" y="4" width="38" height="72" rx="6" fill="#ffd166" /><rect x="66" y="4" width="38" height="72" rx="6" fill="#ffafcc" />
+          </g>
+          <g transform="translate(955, 162)">
+            <rect x="14" y="0" width="68" height="68" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="3" />
+            <rect x="10" y="-4" width="76" height="10" rx="4" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
+            <path d="M12,70 L94,70 Q94,110 66,114 L66,152 L26,152 L26,114 Q12,106 12,70 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="3" />
+            <rect x="8" y="66" width="88" height="9" rx="4" fill="#e2e8f0" />
+          </g>
+        </svg>
+        <div class="room-play-layer" id="zone-bathroom"></div>
+      </section>
+
+      <!-- 4. DINING ROOM -->
+      <section class="room-section" id="room-dining-room" data-room-id="dining-room" aria-label="Dining Room">
+        <svg class="room-bg-svg" viewBox="0 0 1200 420" preserveAspectRatio="none" aria-hidden="true">
+          <rect x="0" y="0" width="1200" height="315" fill="#fff8e7" />
+          <rect x="0" y="225" width="1200" height="90" fill="#f7ebd2" />
+          <line x1="0" y1="225" x2="1200" y2="225" stroke="#e5d4b3" stroke-width="5" />
+          <rect x="0" y="315" width="1200" height="105" fill="#e6ccb2" />
+          <line x1="0" y1="315" x2="1200" y2="315" stroke="#b08968" stroke-width="4" />
+          <g transform="translate(115, 62)">
+            <rect x="0" y="0" width="165" height="115" rx="10" fill="#8d5b4c" />
+            <rect x="12" y="12" width="141" height="91" rx="4" fill="#d8f3dc" />
+            <circle cx="54" cy="44" r="16" fill="#ffd166" /><polygon points="20,103 78,42 135,103" fill="#52b788" />
+          </g>
+          <g transform="translate(600, 0)">
+            <line x1="0" y1="0" x2="0" y2="78" stroke="#5c6378" stroke-width="4" />
+            <path d="M-58,116 Q0,62 58,116 Z" fill="#f4a261" stroke="#e76f51" stroke-width="3" />
+            <circle cx="0" cy="119" r="12" fill="#ffe66d" />
+          </g>
+          <g transform="translate(915, 190)">
+            <rect x="0" y="10" width="195" height="115" rx="8" fill="#d4a373" stroke="#9c6644" stroke-width="3" />
+            <rect x="-8" y="0" width="211" height="14" rx="5" fill="#faedcd" />
+            <line x1="97" y1="14" x2="97" y2="125" stroke="#9c6644" stroke-width="3" />
+            <rect x="42" y="-26" width="22" height="26" rx="8" fill="#a8dadc" />
+            <circle cx="135" cy="-14" r="16" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
+          </g>
+          <g transform="translate(465, 178)"><rect x="0" y="0" width="58" height="65" rx="10" fill="#b08968" stroke="#9c6644" stroke-width="2" /></g>
+          <g transform="translate(675, 178)"><rect x="0" y="0" width="58" height="65" rx="10" fill="#b08968" stroke="#9c6644" stroke-width="2" /></g>
+          <g transform="translate(360, 192)">
+            <rect x="0" y="0" width="16" height="124" rx="6" fill="#9c6644" /><rect x="0" y="66" width="66" height="14" rx="6" fill="#b08968" /><rect x="50" y="72" width="14" height="52" rx="5" fill="#9c6644" />
+          </g>
+          <g transform="translate(774, 192)">
+            <rect x="50" y="0" width="16" height="124" rx="6" fill="#9c6644" /><rect x="0" y="66" width="66" height="14" rx="6" fill="#b08968" /><rect x="2" y="72" width="14" height="52" rx="5" fill="#9c6644" />
+          </g>
+          <g transform="translate(415, 220)">
+            <rect x="45" y="16" width="18" height="80" rx="4" fill="#7f5539" /><rect x="307" y="16" width="18" height="80" rx="4" fill="#7f5539" />
+            <rect x="0" y="0" width="370" height="18" rx="8" fill="#b08968" stroke="#7f5539" stroke-width="2" />
+            <path d="M150,-2 Q185,22 220,-2 Z" fill="#4ea8de" />
+            <circle cx="170" cy="-6" r="9" fill="#e76f51" /><circle cx="186" cy="-9" r="10" fill="#ffd166" /><circle cx="202" cy="-6" r="9" fill="#52b788" />
+          </g>
+        </svg>
+        <div class="room-play-layer" id="zone-dining-room"></div>
+      </section>
+
+      <!-- 5. LIVING ROOM -->
+      <section class="room-section" id="room-living-room" data-room-id="living-room" aria-label="Living Room">
+        <svg class="room-bg-svg" viewBox="0 0 1200 420" preserveAspectRatio="none" aria-hidden="true">
+          <rect x="0" y="0" width="1200" height="315" fill="#fdf3e7" />
+          <rect x="0" y="220" width="1200" height="95" fill="#f7e6d4" /><rect x="0" y="216" width="1200" height="6" fill="#e6ccb2" />
+          <rect x="0" y="315" width="1200" height="105" fill="#ddb892" /><line x1="0" y1="315" x2="1200" y2="315" stroke="#b08968" stroke-width="4" />
+          <g transform="translate(80, 75)">
+            <rect x="0" y="0" width="175" height="240" rx="10" fill="#d4a373" stroke="#9c6644" stroke-width="4" />
+            <rect x="10" y="72" width="155" height="8" fill="#9c6644" /><rect x="10" y="152" width="155" height="8" fill="#9c6644" />
+            <rect x="22" y="26" width="18" height="46" rx="3" fill="#e76f51" /><rect x="42" y="32" width="16" height="40" rx="3" fill="#4ea8de" /><rect x="60" y="24" width="20" height="48" rx="3" fill="#52b788" />
+            <rect x="24" y="106" width="18" height="46" rx="3" fill="#ffafcc" /><rect x="44" y="110" width="18" height="42" rx="3" fill="#ffd166" />
+            <rect x="115" y="128" width="32" height="24" rx="4" fill="#e07a5f" /><circle cx="131" cy="116" r="14" fill="#52b788" />
+          </g>
+          <g transform="translate(365, 182)">
+            <rect x="24" y="118" width="14" height="16" rx="4" fill="#7f5539" /><rect x="382" y="118" width="14" height="16" rx="4" fill="#7f5539" />
+            <rect x="20" y="0" width="380" height="78" rx="22" fill="#84a59d" />
+            <rect x="28" y="64" width="180" height="46" rx="12" fill="#9ebcb4" stroke="#76968e" stroke-width="2" />
+            <rect x="212" y="64" width="180" height="46" rx="12" fill="#9ebcb4" stroke="#76968e" stroke-width="2" />
+            <rect x="0" y="38" width="38" height="80" rx="16" fill="#76968e" /><rect x="382" y="38" width="38" height="80" rx="16" fill="#76968e" />
+            <rect x="48" y="26" width="46" height="42" rx="10" transform="rotate(-8 48 26)" fill="#f6bd60" />
+            <rect x="326" y="22" width="46" height="42" rx="10" transform="rotate(8 326 22)" fill="#f28482" />
+          </g>
+          <g transform="translate(885, 84)">
+            <ellipse cx="45" cy="232" rx="34" ry="8" fill="#b08968" />
+            <rect x="41" y="64" width="8" height="168" fill="#9c6644" />
+            <polygon points="15,66 75,66 62,8 28,8" fill="#ffd166" stroke="#f4a261" stroke-width="3" />
+            <polygon points="15,66 75,66 95,128 -5,128" fill="#ffe66d" opacity="0.22" />
+          </g>
+          <ellipse cx="580" cy="364" rx="345" ry="32" fill="#f5cac3" stroke="#f28482" stroke-width="4" />
+          <ellipse cx="580" cy="364" rx="300" ry="22" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-dasharray="10 8" />
+          <g transform="translate(485, 294)">
+            <rect x="20" y="16" width="10" height="36" rx="3" fill="#7f5539" /><rect x="160" y="16" width="10" height="36" rx="3" fill="#7f5539" />
+            <rect x="0" y="4" width="190" height="16" rx="8" fill="#b08968" />
+            <rect x="42" y="-4" width="38" height="8" rx="3" fill="#4ea8de" />
+            <rect x="115" y="-10" width="16" height="14" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
+          </g>
+        </svg>
+        <div class="room-play-layer" id="zone-living-room"></div>
+      </section>
+
+      <!-- 6. STUDY -->
+      <section class="room-section" id="room-study" data-room-id="study" aria-label="Study">
+        <svg class="room-bg-svg" viewBox="0 0 1200 420" preserveAspectRatio="none" aria-hidden="true">
+          <rect x="0" y="0" width="1200" height="315" fill="#eef4ed" />
+          <rect x="0" y="218" width="1200" height="97" fill="#dde8db" /><rect x="0" y="214" width="1200" height="6" fill="#bfd3bc" />
+          <rect x="0" y="315" width="1200" height="105" fill="#d8b589" /><line x1="0" y1="315" x2="1200" y2="315" stroke="#a67c52" stroke-width="4" />
+          <g transform="translate(68, 48)">
+            <rect x="0" y="0" width="215" height="267" rx="10" fill="#b08968" stroke="#7f5539" stroke-width="4" />
+            <rect x="12" y="12" width="191" height="243" rx="4" fill="#9c6644" opacity="0.35" />
+            <rect x="10" y="72" width="195" height="8" fill="#7f5539" /><rect x="10" y="138" width="195" height="8" fill="#7f5539" /><rect x="10" y="204" width="195" height="8" fill="#7f5539" />
+            <rect x="20" y="24" width="18" height="48" rx="3" fill="#e76f51" /><rect x="40" y="30" width="16" height="42" rx="3" fill="#4ea8de" /><rect x="58" y="22" width="20" height="50" rx="3" fill="#52b788" /><rect x="80" y="32" width="16" height="40" rx="3" fill="#ffd166" />
+            <circle cx="156" cy="44" r="18" fill="#8ecae6" stroke="#457b9d" stroke-width="2.5" /><path d="M145,40 Q154,34 162,44 Q158,54 148,50 Z" fill="#52b788" /><rect x="148" y="64" width="16" height="8" rx="3" fill="#7f5539" />
+            <rect x="22" y="92" width="18" height="46" rx="3" fill="#9b5de5" /><rect x="42" y="98" width="16" height="40" rx="3" fill="#f4a261" /><rect x="60" y="90" width="20" height="48" rx="3" fill="#2a9d8f" />
+            <rect x="130" y="96" width="16" height="42" rx="3" fill="#e76f51" /><rect x="148" y="90" width="18" height="48" rx="3" fill="#4ea8de" /><rect x="168" y="98" width="18" height="40" rx="3" fill="#ffd166" />
+            <rect x="24" y="162" width="64" height="42" rx="6" fill="#faedcd" stroke="#d4a373" stroke-width="2" /><rect x="46" y="178" width="20" height="6" rx="3" fill="#9c6644" />
+            <rect x="108" y="158" width="18" height="46" rx="3" fill="#f28482" /><rect x="128" y="164" width="16" height="40" rx="3" fill="#84a59d" /><rect x="146" y="156" width="20" height="48" rx="3" fill="#457b9d" />
+          </g>
+          <g transform="translate(365, 42)">
+            <rect x="0" y="0" width="170" height="130" rx="12" fill="#cde8ff" stroke="#ffffff" stroke-width="8" />
+            <line x1="85" y1="0" x2="85" y2="130" stroke="#ffffff" stroke-width="6" /><line x1="0" y1="65" x2="170" y2="65" stroke="#ffffff" stroke-width="6" />
+            <circle cx="132" cy="30" r="13" fill="#ffe66d" /><rect x="-8" y="128" width="186" height="10" rx="4" fill="#ffffff" />
+            <rect x="22" y="110" width="24" height="18" rx="4" fill="#e07a5f" /><circle cx="34" cy="100" r="13" fill="#52b788" />
+          </g>
+          <g transform="translate(650, 88)">
+            <circle cx="0" cy="0" r="34" fill="#ffffff" stroke="#7f5539" stroke-width="5" />
+            <line x1="0" y1="0" x2="0" y2="-18" stroke="#2d3142" stroke-width="3.5" stroke-linecap="round" />
+            <line x1="0" y1="0" x2="14" y2="6" stroke="#e76f51" stroke-width="3" stroke-linecap="round" />
+            <circle cx="0" cy="0" r="4" fill="#2d3142" />
+          </g>
+          <g transform="translate(390, 212)">
+            <rect x="108" y="-18" width="66" height="58" rx="14" fill="#457b9d" stroke="#2d526b" stroke-width="2.5" />
+            <rect x="136" y="40" width="10" height="56" fill="#64748b" /><line x1="112" y1="98" x2="170" y2="98" stroke="#64748b" stroke-width="6" stroke-linecap="round" />
+            <rect x="10" y="16" width="16" height="87" rx="4" fill="#7f5539" />
+            <rect x="210" y="16" width="84" height="87" rx="6" fill="#b08968" stroke="#7f5539" stroke-width="3" />
+            <line x1="210" y1="58" x2="294" y2="58" stroke="#7f5539" stroke-width="3" />
+            <circle cx="252" cy="38" r="4.5" fill="#faedcd" /><circle cx="252" cy="80" r="4.5" fill="#faedcd" />
+            <rect x="0" y="0" width="308" height="18" rx="7" fill="#d4a373" stroke="#7f5539" stroke-width="3" />
+            <rect x="86" y="-56" width="96" height="52" rx="8" fill="#334155" stroke="#64748b" stroke-width="3" />
+            <rect x="94" y="-48" width="80" height="36" rx="4" fill="#bae6fd" /><rect x="126" y="-4" width="16" height="6" fill="#64748b" />
+            <rect x="24" y="-4" width="28" height="6" rx="3" fill="#e76f51" /><path d="M38,-4 L26,-34 L50,-46" fill="none" stroke="#64748b" stroke-width="4" stroke-linecap="round" />
+            <polygon points="44,-54 66,-42 54,-30 38,-40" fill="#ffd166" stroke="#f4a261" stroke-width="2" />
+            <rect x="218" y="-12" width="44" height="12" rx="3" fill="#52b788" /><rect x="224" y="-22" width="38" height="10" rx="3" fill="#ffd166" /><rect x="272" y="-22" width="16" height="22" rx="4" fill="#ffafcc" />
+          </g>
+          <g transform="translate(835, 198)">
+            <rect x="24" y="102" width="12" height="16" rx="4" fill="#7f5539" /><rect x="140" y="102" width="12" height="16" rx="4" fill="#7f5539" />
+            <rect x="20" y="0" width="136" height="72" rx="22" fill="#e07a5f" /><rect x="26" y="56" width="124" height="46" rx="14" fill="#f29e86" />
+            <rect x="0" y="38" width="34" height="66" rx="14" fill="#d1674b" /><rect x="142" y="38" width="34" height="66" rx="14" fill="#d1674b" />
+            <rect x="44" y="22" width="44" height="36" rx="10" transform="rotate(-8 44 22)" fill="#ffd166" />
+          </g>
+          <g transform="translate(1055, 184)">
+            <rect x="14" y="88" width="48" height="42" rx="8" fill="#d4a373" stroke="#9c6644" stroke-width="3" />
+            <line x1="38" y1="88" x2="38" y2="28" stroke="#6b8e23" stroke-width="5" />
+            <circle cx="20" cy="46" r="18" fill="#52b788" /><circle cx="56" cy="44" r="18" fill="#40916c" /><circle cx="38" cy="22" r="20" fill="#74c69d" />
+          </g>
+          <ellipse cx="620" cy="364" rx="310" ry="30" fill="#a8dadc" opacity="0.72" stroke="#457b9d" stroke-width="3.5" />
+        </svg>
+        <div class="room-play-layer" id="zone-study"></div>
+      </section>
+
+      <!-- 7. GARAGE -->
+      <section class="room-section" id="room-garage" data-room-id="garage" aria-label="Garage">
+        <svg class="room-bg-svg" viewBox="0 0 1200 420" preserveAspectRatio="none" aria-hidden="true">
+          <rect x="0" y="0" width="1200" height="315" fill="#edf0f3" />
+          <line x1="0" y1="105" x2="1200" y2="105" stroke="#dde3ea" stroke-width="2" /><line x1="0" y1="210" x2="1200" y2="210" stroke="#dde3ea" stroke-width="2" />
+          <rect x="0" y="315" width="1200" height="105" fill="#cbd5e1" /><line x1="0" y1="315" x2="1200" y2="315" stroke="#94a3b8" stroke-width="4" />
+          <g transform="translate(80, 46)">
+            <rect x="0" y="0" width="490" height="269" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="6" />
+            <rect x="28" y="18" width="90" height="36" rx="6" fill="#bae6fd" stroke="#94a3b8" stroke-width="3" />
+            <rect x="142" y="18" width="90" height="36" rx="6" fill="#bae6fd" stroke="#94a3b8" stroke-width="3" />
+            <rect x="256" y="18" width="90" height="36" rx="6" fill="#bae6fd" stroke="#94a3b8" stroke-width="3" />
+            <rect x="370" y="18" width="90" height="36" rx="6" fill="#bae6fd" stroke="#94a3b8" stroke-width="3" />
+            <line x1="0" y1="74" x2="490" y2="74" stroke="#cbd5e1" stroke-width="4" /><line x1="0" y1="138" x2="490" y2="138" stroke="#cbd5e1" stroke-width="4" /><line x1="0" y1="202" x2="490" y2="202" stroke="#cbd5e1" stroke-width="4" />
+          </g>
+          <g transform="translate(155, 204)">
+            <ellipse cx="170" cy="128" rx="165" ry="12" fill="#94a3b8" opacity="0.45" />
+            <path d="M72,46 L112,4 Q124,0 144,0 L226,0 Q246,0 258,4 L290,46 Z" fill="#4ea8de" stroke="#2b7bb9" stroke-width="3" />
+            <path d="M88,44 L118,12 L176,12 L176,44 Z" fill="#e0f2fe" /><path d="M188,12 L238,12 L268,44 L188,44 Z" fill="#e0f2fe" />
+            <rect x="12" y="44" width="320" height="62" rx="22" fill="#4ea8de" stroke="#2b7bb9" stroke-width="3" />
+            <rect x="318" y="58" width="16" height="18" rx="6" fill="#ffe66d" /><rect x="10" y="58" width="14" height="18" rx="5" fill="#e76f51" />
+            <rect x="196" y="56" width="22" height="6" rx="3" fill="#ffffff" />
+            <circle cx="88" cy="106" r="26" fill="#334155" /><circle cx="88" cy="106" r="12" fill="#e2e8f0" />
+            <circle cx="256" cy="106" r="26" fill="#334155" /><circle cx="256" cy="106" r="12" fill="#e2e8f0" />
+          </g>
+          <g transform="translate(625, 78)">
+            <rect x="0" y="0" width="235" height="110" rx="8" fill="#faedcd" stroke="#d4a373" stroke-width="4" />
+            <rect x="38" y="22" width="30" height="12" rx="3" fill="#475569" /><rect x="49" y="34" width="8" height="46" rx="3" fill="#b08968" />
+            <rect x="104" y="26" width="10" height="54" rx="4" fill="#64748b" /><circle cx="109" cy="24" r="10" fill="#64748b" /><circle cx="109" cy="20" r="4" fill="#faedcd" />
+            <rect x="150" y="22" width="10" height="22" rx="4" fill="#e76f51" /><rect x="153" y="44" width="4" height="36" fill="#64748b" />
+            <polygon points="186,24 214,24 208,82 192,82" fill="#94a3b8" /><rect x="184" y="18" width="32" height="12" rx="4" fill="#f4a261" />
+            <rect x="-8" y="130" width="251" height="14" rx="5" fill="#d4a373" stroke="#9c6644" stroke-width="2.5" />
+            <rect x="0" y="144" width="235" height="93" rx="6" fill="#e76f51" stroke="#c8553d" stroke-width="3" />
+            <line x1="118" y1="144" x2="118" y2="237" stroke="#c8553d" stroke-width="3" />
+            <rect x="16" y="160" width="86" height="24" rx="4" fill="#f28482" /><rect x="16" y="194" width="86" height="28" rx="4" fill="#f28482" /><rect x="134" y="160" width="86" height="62" rx="4" fill="#f28482" />
+            <rect x="148" y="96" width="66" height="34" rx="6" fill="#2b7bb9" /><path d="M168,96 Q181,84 194,96" fill="none" stroke="#334155" stroke-width="4" />
+          </g>
+          <g transform="translate(918, 66)">
+            <rect x="0" y="0" width="10" height="249" fill="#64748b" /><rect x="194" y="0" width="10" height="249" fill="#64748b" />
+            <rect x="0" y="64" width="204" height="9" fill="#64748b" /><rect x="0" y="146" width="204" height="9" fill="#64748b" /><rect x="0" y="226" width="204" height="9" fill="#64748b" />
+            <rect x="18" y="18" width="76" height="46" rx="4" fill="#ddb892" stroke="#b08968" stroke-width="2" /><rect x="108" y="24" width="76" height="40" rx="4" fill="#e6ccb2" stroke="#b08968" stroke-width="2" />
+            <rect x="24" y="102" width="34" height="44" rx="4" fill="#ffd166" stroke="#f4a261" stroke-width="2" /><rect x="68" y="106" width="34" height="40" rx="4" fill="#52b788" stroke="#40916c" stroke-width="2" />
+            <circle cx="152" cy="126" r="20" fill="#f4a261" stroke="#c8553d" stroke-width="2.5" /><line x1="132" y1="126" x2="172" y2="126" stroke="#c8553d" stroke-width="2" />
+            <rect x="22" y="176" width="156" height="50" rx="8" fill="#52b788" stroke="#40916c" stroke-width="2.5" /><rect x="16" y="170" width="168" height="10" rx="4" fill="#74c69d" />
+          </g>
+        </svg>
+        <div class="room-play-layer" id="zone-garage"></div>
+      </section>
+
+      <!-- 8. YARD -->
+      <section class="room-section" id="room-yard" data-room-id="yard" aria-label="Yard">
+        <svg class="room-bg-svg" viewBox="0 0 1200 420" preserveAspectRatio="none" aria-hidden="true">
+          <rect x="0" y="0" width="1200" height="250" fill="#bde0fe" />
+          <circle cx="1055" cy="68" r="36" fill="#ffe66d" /><circle cx="1055" cy="68" r="46" fill="#ffe66d" opacity="0.28" />
+          <g fill="#ffffff" opacity="0.92">
+            <circle cx="220" cy="66" r="24" /><circle cx="250" cy="58" r="30" /><circle cx="284" cy="68" r="22" />
+            <circle cx="670" cy="56" r="22" /><circle cx="700" cy="48" r="28" /><circle cx="732" cy="58" r="20" />
+          </g>
+          <ellipse cx="180" cy="240" rx="220" ry="52" fill="#95d5b2" /><ellipse cx="620" cy="244" rx="260" ry="56" fill="#74c69d" /><ellipse cx="1040" cy="238" rx="230" ry="54" fill="#95d5b2" />
+          <g fill="#ffffff" stroke="#e2e8f0" stroke-width="2">
+            <rect x="0" y="200" width="1200" height="10" /><rect x="0" y="232" width="1200" height="10" />
+            <path d="M20,254 L20,184 L32,172 L44,184 L44,254 Z" /><path d="M74,254 L74,184 L86,172 L98,184 L98,254 Z" /><path d="M128,254 L128,184 L140,172 L152,184 L152,254 Z" /><path d="M182,254 L182,184 L194,172 L206,184 L206,254 Z" /><path d="M236,254 L236,184 L248,172 L260,184 L260,254 Z" /><path d="M290,254 L290,184 L302,172 L314,184 L314,254 Z" /><path d="M344,254 L344,184 L356,172 L368,184 L368,254 Z" /><path d="M398,254 L398,184 L410,172 L422,184 L422,254 Z" /><path d="M452,254 L452,184 L464,172 L476,184 L476,254 Z" /><path d="M506,254 L506,184 L518,172 L530,184 L530,254 Z" /><path d="M560,254 L560,184 L572,172 L584,184 L584,254 Z" /><path d="M614,254 L614,184 L626,172 L638,184 L638,254 Z" /><path d="M668,254 L668,184 L680,172 L692,184 L692,254 Z" /><path d="M722,254 L722,184 L734,172 L746,184 L746,254 Z" /><path d="M776,254 L776,184 L788,172 L800,184 L800,254 Z" /><path d="M830,254 L830,184 L842,172 L854,184 L854,254 Z" /><path d="M884,254 L884,184 L896,172 L908,184 L908,254 Z" /><path d="M938,254 L938,184 L950,172 L962,184 L962,254 Z" /><path d="M992,254 L992,184 L1004,172 L1016,184 L1016,254 Z" /><path d="M1046,254 L1046,184 L1058,172 L1070,184 L1070,254 Z" /><path d="M1100,254 L1100,184 L1112,172 L1124,184 L1124,254 Z" /><path d="M1154,254 L1154,184 L1166,172 L1178,184 L1178,254 Z" />
+          </g>
+          <rect x="0" y="248" width="1200" height="172" fill="#74c69d" />
+          <path d="M0,315 Q320,295 640,320 T1200,310 L1200,420 L0,420 Z" fill="#52b788" opacity="0.55" />
+          <ellipse cx="470" cy="378" rx="44" ry="14" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="2" />
+          <ellipse cx="578" cy="364" rx="40" ry="13" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="2" />
+          <ellipse cx="684" cy="374" rx="44" ry="14" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="2" />
+          <g transform="translate(80, 20)">
+            <rect x="78" y="140" width="42" height="162" rx="10" fill="#8d5b4c" />
+            <path d="M114,162 Q178,150 232,162" fill="none" stroke="#8d5b4c" stroke-width="16" stroke-linecap="round" />
+            <line x1="172" y1="162" x2="172" y2="256" stroke="#d4a373" stroke-width="4" /><line x1="214" y1="162" x2="214" y2="256" stroke="#d4a373" stroke-width="4" />
+            <rect x="162" y="254" width="62" height="11" rx="5" fill="#b08968" stroke="#7f5539" stroke-width="2" />
+            <circle cx="100" cy="105" r="72" fill="#40916c" /><circle cx="52" cy="126" r="52" fill="#52b788" /><circle cx="152" cy="118" r="56" fill="#52b788" /><circle cx="104" cy="64" r="52" fill="#74c69d" />
+            <circle cx="70" cy="96" r="7" fill="#e76f51" /><circle cx="136" cy="86" r="7" fill="#e76f51" /><circle cx="110" cy="126" r="7" fill="#e76f51" />
+          </g>
+          <g transform="translate(520, 215)">
+            <rect x="24" y="68" width="12" height="44" rx="4" fill="#7f5539" /><rect x="194" y="68" width="12" height="44" rx="4" fill="#7f5539" />
+            <rect x="12" y="18" width="206" height="36" rx="8" fill="#d4a373" stroke="#9c6644" stroke-width="3" />
+            <rect x="8" y="58" width="214" height="16" rx="6" fill="#b08968" stroke="#7f5539" stroke-width="2.5" />
+          </g>
+          <g transform="translate(880, 178)">
+            <rect x="18" y="48" width="136" height="96" rx="6" fill="#faedcd" stroke="#d4a373" stroke-width="3" />
+            <polygon points="4,52 86,2 168,52" fill="#e76f51" stroke="#c8553d" stroke-width="3" />
+            <path d="M62,144 L62,92 Q86,70 110,92 L110,144 Z" fill="#7f5539" />
+            <g transform="translate(178, 128)"><line x1="0" y1="22" x2="0" y2="0" stroke="#2d6a4f" stroke-width="4" /><circle cx="0" cy="-4" r="9" fill="#ffafcc" /><circle cx="0" cy="-4" r="4" fill="#ffd166" /></g>
+            <g transform="translate(212, 134)"><line x1="0" y1="20" x2="0" y2="0" stroke="#2d6a4f" stroke-width="4" /><circle cx="0" cy="-4" r="9" fill="#ffd166" /><circle cx="0" cy="-4" r="4" fill="#f4a261" /></g>
+            <g transform="translate(244, 126)"><line x1="0" y1="24" x2="0" y2="0" stroke="#2d6a4f" stroke-width="4" /><circle cx="0" cy="-4" r="9" fill="#b892ff" /><circle cx="0" cy="-4" r="4" fill="#ffe66d" /></g>
+          </g>
+          <g transform="translate(115, 360)"><line x1="0" y1="18" x2="0" y2="0" stroke="#2d6a4f" stroke-width="3.5" /><circle cx="0" cy="-3" r="8" fill="#ffd166" /><circle cx="0" cy="-3" r="3.5" fill="#e76f51" /></g>
+          <g transform="translate(148, 372)"><line x1="0" y1="16" x2="0" y2="0" stroke="#2d6a4f" stroke-width="3.5" /><circle cx="0" cy="-3" r="8" fill="#ffafcc" /><circle cx="0" cy="-3" r="3.5" fill="#ffd166" /></g>
+        </svg>
+        <div class="room-play-layer" id="zone-yard"></div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- STATIC ROOM SELECTION BAR -->
+  <nav class="room-nav-bar" id="roomNavBar" aria-label="Jump to Room">
+    <div class="room-nav-inner">
+      <button type="button" class="room-nav-btn active" data-room-id="kitchen" aria-pressed="true"><span class="room-nav-icon" aria-hidden="true">🍳</span><span>Kitchen</span></button>
+      <button type="button" class="room-nav-btn" data-room-id="bedroom" aria-pressed="false"><span class="room-nav-icon" aria-hidden="true">🛏️</span><span>Bedroom</span></button>
+      <button type="button" class="room-nav-btn" data-room-id="bathroom" aria-pressed="false"><span class="room-nav-icon" aria-hidden="true">🛁</span><span>Bathroom</span></button>
+      <button type="button" class="room-nav-btn" data-room-id="dining-room" aria-pressed="false"><span class="room-nav-icon" aria-hidden="true">🍽️</span><span>Dining</span></button>
+      <button type="button" class="room-nav-btn" data-room-id="living-room" aria-pressed="false"><span class="room-nav-icon" aria-hidden="true">🛋️</span><span>Living</span></button>
+      <button type="button" class="room-nav-btn" data-room-id="study" aria-pressed="false"><span class="room-nav-icon" aria-hidden="true">📚</span><span>Study</span></button>
+      <button type="button" class="room-nav-btn" data-room-id="garage" aria-pressed="false"><span class="room-nav-icon" aria-hidden="true">🚗</span><span>Garage</span></button>
+      <button type="button" class="room-nav-btn" data-room-id="yard" aria-pressed="false"><span class="room-nav-icon" aria-hidden="true">🌳</span><span>Yard</span></button>
+    </div>
+  </nav>
+
+  <!-- INTERACTIVE APPLICATION LOGIC -->
+  <script>
+    (function () {
+      'use strict';
+
+      const FAMILY_MEMBERS = [
+        { id: 'mother', name: 'Mother' },
+        { id: 'father', name: 'Father' },
+        { id: 'brother', name: 'Brother' },
+        { id: 'sister', name: 'Sister' },
+        { id: 'grandpa', name: 'Grandpa' },
+        { id: 'grandma', name: 'Grandma' }
+      ];
+
+      const ROOMS = [
+        { id: 'kitchen', name: 'Kitchen' },
+        { id: 'bedroom', name: 'Bedroom' },
+        { id: 'bathroom', name: 'Bathroom' },
+        { id: 'dining-room', name: 'Dining Room' },
+        { id: 'living-room', name: 'Living Room' },
+        { id: 'study', name: 'Study' },
+        { id: 'garage', name: 'Garage' },
+        { id: 'yard', name: 'Yard' }
+      ];
+
+      /* ========================================================================
+         ISOLATED SVG DATA-URL ARTWORK GENERATOR (PREVENTS ANY CSS/SVG BLEED)
+         ======================================================================== */
+      function buildPortraitMarkup(memberId) {
+        const skinLight = '#ffd7ba';
+        const skinWarm = '#f8c8a4';
+        const cheek = '#ff9aa2';
+        const eye = '#2d3142';
+        const smile = '#a64d55';
+
+        const map = {
+          mother: `
+            <path d="M22,52 C20,26 32,12 50,12 C68,12 80,26 78,52 C79,68 74,80 68,84 L32,84 C26,80 21,68 22,52 Z" fill="#6b3e26" />
+            <rect x="43" y="66" width="14" height="14" rx="5" fill="${skinLight}" />
+            <path d="M24,96 C26,78 36,74 50,74 C64,74 74,78 76,96 Z" fill="#f28482" />
+            <path d="M41,74 Q50,83 59,74" fill="${skinLight}" />
+            <circle cx="29" cy="48" r="5" fill="${skinLight}" />
+            <circle cx="71" cy="48" r="5" fill="${skinLight}" />
+            <circle cx="29" cy="53" r="2.2" fill="#fffdf9" />
+            <circle cx="71" cy="53" r="2.2" fill="#fffdf9" />
+            <ellipse cx="50" cy="48" rx="21" ry="22" fill="${skinLight}" />
+            <path d="M28,44 C29,24 39,16 50,16 C61,16 71,24 72,44 C65,33 56,28 45,30 C37,32 32,37 28,44 Z" fill="#6b3e26" />
+            <circle cx="42" cy="48" r="3" fill="${eye}" />
+            <circle cx="58" cy="48" r="3" fill="${eye}" />
+            <circle cx="43" cy="47" r="1" fill="#ffffff" />
+            <circle cx="59" cy="47" r="1" fill="#ffffff" />
+            <ellipse cx="36" cy="54" rx="4" ry="2.4" fill="${cheek}" opacity="0.55" />
+            <ellipse cx="64" cy="54" rx="4" ry="2.4" fill="${cheek}" opacity="0.55" />
+            <path d="M43,58 Q50,64 57,58" fill="none" stroke="${smile}" stroke-width="2.6" stroke-linecap="round" />
+          `,
+          father: `
+            <rect x="42" y="66" width="16" height="14" rx="5" fill="${skinWarm}" />
+            <path d="M20,96 C22,76 34,74 50,74 C66,74 78,76 80,96 Z" fill="#4ea8de" />
+            <polygon points="41,74 50,84 59,74" fill="#ffffff" />
+            <circle cx="28" cy="48" r="5.5" fill="${skinWarm}" />
+            <circle cx="72" cy="48" r="5.5" fill="${skinWarm}" />
+            <ellipse cx="50" cy="47" rx="22" ry="23" fill="${skinWarm}" />
+            <path d="M27,42 C27,21 38,14 50,14 C62,14 73,21 73,42 C67,31 60,28 50,28 C40,28 33,31 27,42 Z" fill="#3d2c2e" />
+            <path d="M37,41 Q42,39 46,41" fill="none" stroke="#3d2c2e" stroke-width="2.2" stroke-linecap="round" />
+            <path d="M54,41 Q58,39 63,41" fill="none" stroke="#3d2c2e" stroke-width="2.2" stroke-linecap="round" />
+            <circle cx="42" cy="47" r="3" fill="${eye}" />
+            <circle cx="58" cy="47" r="3" fill="${eye}" />
+            <circle cx="43" cy="46" r="1" fill="#ffffff" />
+            <circle cx="59" cy="46" r="1" fill="#ffffff" />
+            <path d="M43,58 Q50,64 57,58" fill="none" stroke="${smile}" stroke-width="2.6" stroke-linecap="round" />
+          `,
+          brother: `
+            <rect x="44" y="68" width="12" height="12" rx="4" fill="${skinLight}" />
+            <path d="M25,96 C27,79 36,76 50,76 C64,76 73,79 75,96 Z" fill="#52b788" />
+            <rect x="27" y="85" width="46" height="5" fill="#ffd166" />
+            <circle cx="29" cy="51" r="5" fill="${skinLight}" />
+            <circle cx="71" cy="51" r="5" fill="${skinLight}" />
+            <circle cx="50" cy="50" r="21" fill="${skinLight}" />
+            <path d="M28,45 L31,26 L40,32 L48,20 L55,31 L65,23 L72,45 C65,35 58,33 50,33 C42,33 35,35 28,45 Z" fill="#8d5b4c" />
+            <circle cx="42" cy="50" r="3.1" fill="${eye}" />
+            <circle cx="58" cy="50" r="3.1" fill="${eye}" />
+            <circle cx="43" cy="49" r="1.1" fill="#ffffff" />
+            <circle cx="59" cy="49" r="1.1" fill="#ffffff" />
+            <circle cx="36" cy="55" r="1.3" fill="#d48c70" />
+            <circle cx="39" cy="57" r="1.3" fill="#d48c70" />
+            <circle cx="64" cy="55" r="1.3" fill="#d48c70" />
+            <circle cx="61" cy="57" r="1.3" fill="#d48c70" />
+            <path d="M42,59 Q50,67 58,59 Z" fill="#ffffff" stroke="${smile}" stroke-width="2" stroke-linejoin="round" />
+          `,
+          sister: `
+            <circle cx="22" cy="36" r="10" fill="#b5651d" />
+            <circle cx="78" cy="36" r="10" fill="#b5651d" />
+            <circle cx="28" cy="40" r="3.5" fill="#ffafcc" />
+            <circle cx="72" cy="40" r="3.5" fill="#ffafcc" />
+            <rect x="44" y="68" width="12" height="12" rx="4" fill="${skinLight}" />
+            <path d="M26,96 C28,79 37,76 50,76 C63,76 72,79 74,96 Z" fill="#b892ff" />
+            <path d="M42,76 Q50,83 58,76" fill="${skinLight}" />
+            <circle cx="30" cy="51" r="4.5" fill="${skinLight}" />
+            <circle cx="70" cy="51" r="4.5" fill="${skinLight}" />
+            <circle cx="50" cy="50" r="20.5" fill="${skinLight}" />
+            <path d="M29,46 C29,28 39,20 50,20 C61,20 71,28 71,46 C64,36 57,34 50,34 C43,34 36,36 29,46 Z" fill="#b5651d" />
+            <circle cx="42" cy="50" r="3.1" fill="${eye}" />
+            <circle cx="58" cy="50" r="3.1" fill="${eye}" />
+            <circle cx="43" cy="49" r="1.1" fill="#ffffff" />
+            <circle cx="59" cy="49" r="1.1" fill="#ffffff" />
+            <ellipse cx="36" cy="55" rx="3.8" ry="2.2" fill="${cheek}" opacity="0.6" />
+            <ellipse cx="64" cy="55" rx="3.8" ry="2.2" fill="${cheek}" opacity="0.6" />
+            <path d="M43,59 Q50,66 57,59" fill="none" stroke="${smile}" stroke-width="2.5" stroke-linecap="round" />
+          `,
+          grandpa: `
+            <rect x="42" y="66" width="16" height="14" rx="5" fill="${skinWarm}" />
+            <path d="M21,96 C23,77 35,74 50,74 C65,74 77,77 79,96 Z" fill="#f4a261" />
+            <polygon points="41,74 50,88 59,74" fill="#fffdf9" />
+            <circle cx="28" cy="49" r="5.5" fill="${skinWarm}" />
+            <circle cx="72" cy="49" r="5.5" fill="${skinWarm}" />
+            <ellipse cx="50" cy="48" rx="21.5" ry="22.5" fill="${skinWarm}" />
+            <path d="M26,45 C25,33 30,26 35,28 C32,34 31,40 31,45 Z" fill="#e2e8f0" />
+            <path d="M74,45 C75,33 70,26 65,28 C68,34 69,40 69,45 Z" fill="#e2e8f0" />
+            <circle cx="41" cy="48" r="7" fill="#ffffff" fill-opacity="0.35" stroke="#5c6378" stroke-width="2.2" />
+            <circle cx="59" cy="48" r="7" fill="#ffffff" fill-opacity="0.35" stroke="#5c6378" stroke-width="2.2" />
+            <line x1="48" y1="48" x2="52" y2="48" stroke="#5c6378" stroke-width="2.2" />
+            <circle cx="41" cy="48" r="2.6" fill="${eye}" />
+            <circle cx="59" cy="48" r="2.6" fill="${eye}" />
+            <path d="M39,57 Q50,53 61,57 Q57,61 50,59 Q43,61 39,57 Z" fill="#f1f5f9" />
+            <path d="M44,62 Q50,66 56,62" fill="none" stroke="${smile}" stroke-width="2.2" stroke-linecap="round" />
+          `,
+          grandma: `
+            <circle cx="50" cy="15" r="12" fill="#dce1e9" />
+            <rect x="41" y="22" width="18" height="4" rx="2" fill="#84a59d" />
+            <rect x="43" y="66" width="14" height="14" rx="5" fill="${skinLight}" />
+            <path d="M23,96 C25,77 36,74 50,74 C64,74 75,77 77,96 Z" fill="#84a59d" />
+            <path d="M40,75 Q50,85 60,75" fill="none" stroke="#ffffff" stroke-width="3" stroke-dasharray="1 4" stroke-linecap="round" />
+            <circle cx="29" cy="49" r="5" fill="${skinLight}" />
+            <circle cx="71" cy="49" r="5" fill="${skinLight}" />
+            <ellipse cx="50" cy="48" rx="21" ry="22" fill="${skinLight}" />
+            <path d="M28,45 C28,26 38,18 50,18 C62,18 72,26 72,45 C65,34 58,31 50,31 C42,31 35,34 28,45 Z" fill="#dce1e9" />
+            <circle cx="41" cy="48" r="6.8" fill="#ffffff" fill-opacity="0.35" stroke="#8d5b4c" stroke-width="2" />
+            <circle cx="59" cy="48" r="6.8" fill="#ffffff" fill-opacity="0.35" stroke="#8d5b4c" stroke-width="2" />
+            <line x1="48" y1="48" x2="52" y2="48" stroke="#8d5b4c" stroke-width="2" />
+            <circle cx="41" cy="48" r="2.6" fill="${eye}" />
+            <circle cx="59" cy="48" r="2.6" fill="${eye}" />
+            <ellipse cx="35" cy="54" rx="3.8" ry="2.2" fill="${cheek}" opacity="0.55" />
+            <ellipse cx="65" cy="54" rx="3.8" ry="2.2" fill="${cheek}" opacity="0.55" />
+            <path d="M43,59 Q50,65 57,59" fill="none" stroke="${smile}" stroke-width="2.4" stroke-linecap="round" />
+          `
+        };
+
+        return map[memberId] || '';
+      }
+
+      function buildFullBodyMarkup(memberId) {
+        const skinLight = '#ffd7ba';
+        const skinWarm = '#f8c8a4';
+        const portrait = buildPortraitMarkup(memberId);
+
+        const bodies = {
+          mother: `
+            <ellipse cx="50" cy="154" rx="22" ry="5" fill="rgba(45,49,66,0.18)" />
+            <rect x="40" y="122" width="7" height="28" rx="3.5" fill="${skinLight}" />
+            <rect x="53" y="122" width="7" height="28" rx="3.5" fill="${skinLight}" />
+            <ellipse cx="42" cy="151" rx="7" ry="4" fill="#d95d5b" />
+            <ellipse cx="58" cy="151" rx="7" ry="4" fill="#d95d5b" />
+            <rect x="24" y="78" width="8" height="36" rx="4" transform="rotate(10 24 78)" fill="${skinLight}" />
+            <rect x="68" y="78" width="8" height="36" rx="4" transform="rotate(-10 68 78)" fill="${skinLight}" />
+            <path d="M33,76 L67,76 L75,126 L25,126 Z" fill="#f28482" />
+            <rect x="31" y="96" width="38" height="6" rx="3" fill="#ffd166" />
+            <circle cx="30" cy="81" r="6.5" fill="#f28482" />
+            <circle cx="70" cy="81" r="6.5" fill="#f28482" />
+            ${portrait}
+          `,
+          father: `
+            <ellipse cx="50" cy="154" rx="24" ry="5" fill="rgba(45,49,66,0.18)" />
+            <rect x="37" y="114" width="11" height="36" rx="4" fill="#475569" />
+            <rect x="52" y="114" width="11" height="36" rx="4" fill="#475569" />
+            <ellipse cx="41" cy="151" rx="8" ry="4.5" fill="#3d2c2e" />
+            <ellipse cx="59" cy="151" rx="8" ry="4.5" fill="#3d2c2e" />
+            <rect x="21" y="78" width="9" height="38" rx="4.5" transform="rotate(8 21 78)" fill="${skinWarm}" />
+            <rect x="70" y="78" width="9" height="38" rx="4.5" transform="rotate(-8 70 78)" fill="${skinWarm}" />
+            <rect x="31" y="75" width="38" height="42" rx="10" fill="#4ea8de" />
+            <rect x="22" y="76" width="12" height="14" rx="5" fill="#4ea8de" />
+            <rect x="66" y="76" width="12" height="14" rx="5" fill="#4ea8de" />
+            ${portrait}
+          `,
+          brother: `
+            <ellipse cx="50" cy="154" rx="20" ry="5" fill="rgba(45,49,66,0.18)" />
+            <rect x="39" y="118" width="8" height="32" rx="4" fill="${skinLight}" />
+            <rect x="53" y="118" width="8" height="32" rx="4" fill="${skinLight}" />
+            <rect x="36" y="108" width="12" height="16" rx="4" fill="#3b82f6" />
+            <rect x="52" y="108" width="12" height="16" rx="4" fill="#3b82f6" />
+            <ellipse cx="42" cy="151" rx="7.5" ry="4" fill="#e76f51" />
+            <ellipse cx="58" cy="151" rx="7.5" ry="4" fill="#e76f51" />
+            <rect x="25" y="80" width="7.5" height="30" rx="3.8" transform="rotate(12 25 80)" fill="${skinLight}" />
+            <rect x="67.5" y="80" width="7.5" height="30" rx="3.8" transform="rotate(-12 67.5 80)" fill="${skinLight}" />
+            <rect x="33" y="77" width="34" height="34" rx="9" fill="#52b788" />
+            <rect x="33" y="90" width="34" height="5" fill="#ffd166" />
+            <rect x="25" y="78" width="11" height="12" rx="4" fill="#52b788" />
+            <rect x="64" y="78" width="11" height="12" rx="4" fill="#52b788" />
+            ${portrait}
+          `,
+          sister: `
+            <ellipse cx="50" cy="154" rx="20" ry="5" fill="rgba(45,49,66,0.18)" />
+            <rect x="40" y="122" width="7" height="28" rx="3.5" fill="${skinLight}" />
+            <rect x="53" y="122" width="7" height="28" rx="3.5" fill="${skinLight}" />
+            <ellipse cx="42" cy="151" rx="7" ry="4" fill="#9b5de5" />
+            <ellipse cx="58" cy="151" rx="7" ry="4" fill="#9b5de5" />
+            <rect x="26" y="80" width="7" height="30" rx="3.5" transform="rotate(12 26 80)" fill="${skinLight}" />
+            <rect x="67" y="80" width="7" height="30" rx="3.5" transform="rotate(-12 67 80)" fill="${skinLight}" />
+            <path d="M33,104 L67,104 L73,125 L27,125 Z" fill="#ffafcc" />
+            <rect x="34" y="77" width="32" height="29" rx="8" fill="#b892ff" />
+            <circle cx="31" cy="82" r="5.5" fill="#b892ff" />
+            <circle cx="69" cy="82" r="5.5" fill="#b892ff" />
+            ${portrait}
+          `,
+          grandpa: `
+            <ellipse cx="50" cy="154" rx="23" ry="5" fill="rgba(45,49,66,0.18)" />
+            <rect x="38" y="114" width="10" height="36" rx="4" fill="#8d7b68" />
+            <rect x="52" y="114" width="10" height="36" rx="4" fill="#8d7b68" />
+            <ellipse cx="42" cy="151" rx="8" ry="4.5" fill="#5c4033" />
+            <ellipse cx="58" cy="151" rx="8" ry="4.5" fill="#5c4033" />
+            <rect x="23" y="78" width="9" height="36" rx="4.5" transform="rotate(8 23 78)" fill="#fffdf9" />
+            <rect x="68" y="78" width="9" height="36" rx="4.5" transform="rotate(-8 68 78)" fill="#fffdf9" />
+            <rect x="32" y="75" width="36" height="42" rx="10" fill="#f4a261" />
+            ${portrait}
+          `,
+          grandma: `
+            <ellipse cx="50" cy="154" rx="22" ry="5" fill="rgba(45,49,66,0.18)" />
+            <rect x="40" y="124" width="7" height="26" rx="3.5" fill="${skinLight}" />
+            <rect x="53" y="124" width="7" height="26" rx="3.5" fill="${skinLight}" />
+            <ellipse cx="42" cy="151" rx="7" ry="4" fill="#52796f" />
+            <ellipse cx="58" cy="151" rx="7" ry="4" fill="#52796f" />
+            <rect x="24" y="78" width="8" height="35" rx="4" transform="rotate(10 24 78)" fill="#84a59d" />
+            <rect x="68" y="78" width="8" height="35" rx="4" transform="rotate(-10 68 78)" fill="#84a59d" />
+            <path d="M33,76 L67,76 L73,128 L27,128 Z" fill="#84a59d" />
+            <line x1="50" y1="84" x2="50" y2="128" stroke="#6b8e86" stroke-width="2.5" />
+            ${portrait}
+          `
+        };
+
+        return bodies[memberId] || '';
+      }
+
+      const PORTRAIT_URLS = {};
+      const FULL_BODY_URLS = {};
+
+      FAMILY_MEMBERS.forEach((m) => {
+        const portraitSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 96">${buildPortraitMarkup(m.id)}</svg>`;
+        const fullSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 160">${buildFullBodyMarkup(m.id)}</svg>`;
+        PORTRAIT_URLS[m.id] = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(portraitSvg);
+        FULL_BODY_URLS[m.id] = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(fullSvg);
+      });
+
+      /* ========================================================================
+         APPLICATION STATE & DOM REFERENCES
+         ======================================================================== */
+      const placements = {};
+      let selectedMemberId = null;
+      let lastPlacedMemberId = null;
+      let activeRoomId = ROOMS[0].id;
+      let dragState = null;
+      let autoScrollRaf = null;
+      let autoScrollSpeed = 0;
+
+      let wheelRotation = 0;
+      let isSpinning = false;
+      let rouletteWinnerId = null;
+
+      const topBarEl = document.getElementById('topBar');
+      const familyDockEl = document.getElementById('familyDock');
+      const roomsScrollerEl = document.getElementById('roomsScroller');
+      const btnScrollLeft = document.getElementById('btnScrollLeft');
+      const btnScrollRight = document.getElementById('btnScrollRight');
+      const btnReset = document.getElementById('btnReset');
+      const roomNavBarEl = document.getElementById('roomNavBar');
+
+      const rouletteOverlayEl = document.getElementById('rouletteOverlay');
+      const rouletteRotorEl = document.getElementById('rouletteRotor');
+      const rouletteResultBoxEl = document.getElementById('rouletteResultBox');
+      const btnOpenRoulette = document.getElementById('btnOpenRoulette');
+      const btnCloseRoulette = document.getElementById('btnCloseRoulette');
+      const btnSpinWheel = document.getElementById('btnSpinWheel');
+      const btnConfirmWinner = document.getElementById('btnConfirmWinner');
+
+      const qrOverlayEl = document.getElementById('qrOverlay');
+      const qrCodeContainerEl = document.getElementById('qrCodeContainer');
+      const qrUrlInputEl = document.getElementById('qrUrlInput');
+      const btnOpenQr = document.getElementById('btnOpenQr');
+      const btnCloseQr = document.getElementById('btnCloseQr');
+      const btnCopyQrUrl = document.getElementById('btnCopyQrUrl');
+
+      /* ========================================================================
+         KIDS MODE DETECTION & QR CODE GENERATOR
+         ======================================================================== */
+      const urlParams = new URLSearchParams(window.location.search);
+      const isKidsMode = urlParams.get('mode') === 'kids' || urlParams.get('nospin') === '1';
+
+      if (isKidsMode) {
+        document.body.classList.add('kids-mode');
+        rouletteOverlayEl.classList.add('hidden');
+      }
+
+      function getKidsAccessUrl() {
+        try {
+          const shareUrl = new URL(window.location.href);
+          shareUrl.searchParams.set('mode', 'kids');
+          shareUrl.hash = '';
+          return shareUrl.toString();
+        } catch (err) {
+          const base = window.location.href.split('?')[0].split('#')[0];
+          return `${base}?mode=kids`;
+        }
+      }
+
+      function openQrModal() {
+        const kidsUrl = getKidsAccessUrl();
+        qrUrlInputEl.value = kidsUrl;
+        qrCodeContainerEl.innerHTML = '';
+
+        if (typeof QRCode !== 'undefined') {
+          new QRCode(qrCodeContainerEl, {
+            text: kidsUrl,
+            width: 224,
+            height: 224,
+            colorDark: '#2d3142',
+            colorLight: '#ffffff',
+            correctLevel: QRCode.CorrectLevel.M
+          });
+        } else {
+          const fallbackImg = document.createElement('img');
+          fallbackImg.width = 224;
+          fallbackImg.height = 224;
+          fallbackImg.alt = 'Scan QR Code';
+          fallbackImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=224x224&data=${encodeURIComponent(kidsUrl)}`;
+          qrCodeContainerEl.appendChild(fallbackImg);
+        }
+
+        btnCopyQrUrl.textContent = 'Copy';
+        qrOverlayEl.classList.remove('hidden');
+      }
+
+      function closeQrModal() {
+        qrOverlayEl.classList.add('hidden');
+      }
+
+      btnOpenQr.addEventListener('click', openQrModal);
+      btnCloseQr.addEventListener('click', closeQrModal);
+      qrOverlayEl.addEventListener('click', (e) => {
+        if (e.target === qrOverlayEl) closeQrModal();
+      });
+
+      btnCopyQrUrl.addEventListener('click', () => {
+        qrUrlInputEl.select();
+        qrUrlInputEl.setSelectionRange(0, 99999);
+        try {
+          document.execCommand('copy');
+          btnCopyQrUrl.textContent = 'Copied!';
+          window.setTimeout(() => {
+            btnCopyQrUrl.textContent = 'Copy';
+          }, 1800);
+        } catch (err) {
+          btnCopyQrUrl.textContent = 'Select & Copy';
+        }
+      });
+
+      /* ========================================================================
+         FAMILY ROULETTE WHEEL RENDER & SPIN LOGIC
+         ======================================================================== */
+      function renderRouletteWheel() {
+        rouletteRotorEl.innerHTML = '';
+
+        const count = FAMILY_MEMBERS.length;
+        const step = 360 / count;
+        const radiusPct = 31.5;
+
+        FAMILY_MEMBERS.forEach((member, idx) => {
+          const spokeAngle = -30 + idx * step;
+          const spoke = document.createElement('div');
+          spoke.className = 'roulette-spoke';
+          spoke.style.transform = `rotate(${spokeAngle}deg)`;
+          rouletteRotorEl.appendChild(spoke);
+
+          const midAngleDeg = idx * step;
+          const rad = (midAngleDeg * Math.PI) / 180;
+          const leftPct = 50 + radiusPct * Math.sin(rad);
+          const topPct = 50 - radiusPct * Math.cos(rad);
+
+          const badge = document.createElement('div');
+          badge.className = 'roulette-badge';
+          if (placements[member.id]) badge.classList.add('used');
+          badge.style.left = `${leftPct}%`;
+          badge.style.top = `${topPct}%`;
+          badge.style.transform = `translate(-50%, -50%) rotate(${midAngleDeg}deg)`;
+
+          const img = document.createElement('img');
+          img.src = PORTRAIT_URLS[member.id];
+          img.alt = member.name;
+          badge.appendChild(img);
+
+          rouletteRotorEl.appendChild(badge);
+        });
+
+        const hub = document.createElement('div');
+        hub.className = 'roulette-hub';
+        hub.innerHTML = '<div class="roulette-hub-dot"></div>';
+        rouletteRotorEl.appendChild(hub);
+      }
+
+      function updateRouletteResultDisplay(memberId) {
+        if (!memberId) {
+          rouletteResultBoxEl.classList.remove('has-winner');
+          rouletteResultBoxEl.innerHTML = '<span class="roulette-result-placeholder">?</span>';
+          btnConfirmWinner.hidden = true;
+          return;
+        }
+        const member = FAMILY_MEMBERS.find((m) => m.id === memberId);
+        rouletteResultBoxEl.classList.add('has-winner');
+        rouletteResultBoxEl.innerHTML = `<img src="${PORTRAIT_URLS[memberId]}" alt="${member ? member.name : ''}" />`;
+        btnConfirmWinner.hidden = false;
+      }
+
+      function openRouletteModal() {
+        if (isSpinning) return;
+        rouletteWinnerId = null;
+        updateRouletteResultDisplay(null);
+        renderRouletteWheel();
+        rouletteOverlayEl.classList.remove('hidden');
+      }
+
+      function closeRouletteModal() {
+        if (isSpinning) return;
+        rouletteOverlayEl.classList.add('hidden');
+        /* Ensure no family member is highlighted after closing the roulette */
+        selectedMemberId = null;
+        renderAll();
+      }
+
+      function spinRouletteWheel() {
+        if (isSpinning) return;
+
+        let available = FAMILY_MEMBERS.filter((m) => !placements[m.id]);
+        if (available.length === 0) {
+          resetFamily();
+          renderRouletteWheel();
+          available = [...FAMILY_MEMBERS];
+        }
+
+        const chosen = available[Math.floor(Math.random() * available.length)];
+        const chosenIndex = FAMILY_MEMBERS.findIndex((m) => m.id === chosen.id);
+        const step = 360 / FAMILY_MEMBERS.length;
+
+        const targetMod = (360 - ((chosenIndex * step) % 360)) % 360;
+        const currentMod = ((wheelRotation % 360) + 360) % 360;
+        const deltaAngle = (targetMod - currentMod + 360) % 360;
+        const extraSpins = (5 + Math.floor(Math.random() * 3)) * 360;
+        const jitter = (Math.random() - 0.5) * 18;
+
+        wheelRotation += extraSpins + deltaAngle + jitter;
+        isSpinning = true;
+        rouletteWinnerId = null;
+        btnSpinWheel.disabled = true;
+        btnConfirmWinner.hidden = true;
+        rouletteResultBoxEl.classList.remove('has-winner');
+        rouletteResultBoxEl.innerHTML = '<span class="roulette-result-placeholder">🎡</span>';
+
+        rouletteRotorEl.style.transition = 'transform 3.4s cubic-bezier(0.14, 0.88, 0.22, 1)';
+        rouletteRotorEl.style.transform = `rotate(${wheelRotation}deg)`;
+
+        window.setTimeout(() => {
+          isSpinning = false;
+          btnSpinWheel.disabled = false;
+          rouletteWinnerId = chosen.id;
+          updateRouletteResultDisplay(chosen.id);
+        }, 3450);
+      }
+
+      btnOpenRoulette.addEventListener('click', openRouletteModal);
+      btnCloseRoulette.addEventListener('click', closeRouletteModal);
+      btnSpinWheel.addEventListener('click', spinRouletteWheel);
+      btnConfirmWinner.addEventListener('click', closeRouletteModal);
+
+      /* ========================================================================
+         TOP BAR & ROOM RENDERING
+         ======================================================================== */
+      function renderTopBar() {
+        familyDockEl.innerHTML = '';
+
+        FAMILY_MEMBERS.forEach((member) => {
+          const placed = Boolean(placements[member.id]);
+          const isSelected = selectedMemberId === member.id;
+
+          const card = document.createElement('div');
+          card.className = 'family-card';
+          if (placed) card.classList.add('in-room');
+          if (isSelected) card.classList.add('selected');
+
+          card.dataset.memberId = member.id;
+          card.setAttribute('role', 'button');
+          card.setAttribute('tabindex', '0');
+          card.setAttribute('aria-label', member.name);
+
+          const img = document.createElement('img');
+          img.className = 'avatar-img';
+          img.src = PORTRAIT_URLS[member.id];
+          img.alt = member.name;
+          card.appendChild(img);
+
+          card.addEventListener('pointerdown', (e) => {
+            if (e.button !== undefined && e.button !== 0) return;
+            beginPointerInteraction(e, member.id, 'top');
+          });
+
+          card.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleMemberTap(member.id);
+            }
+          });
+
+          familyDockEl.appendChild(card);
+        });
+      }
+
+      function renderRooms() {
+        ROOMS.forEach((room) => {
+          const layerEl = document.getElementById(`zone-${room.id}`);
+          if (!layerEl) return;
+          layerEl.innerHTML = '';
+
+          const membersHere = FAMILY_MEMBERS
+            .filter((m) => placements[m.id] && placements[m.id].roomId === room.id)
+            .sort((a, b) => placements[a.id].yPct - placements[b.id].yPct);
+
+          membersHere.forEach((member, idx) => {
+            const pos = placements[member.id];
+            const isSelected = selectedMemberId === member.id;
+            const justPlaced = lastPlacedMemberId === member.id;
+
+            const fig = document.createElement('div');
+            fig.className = 'standing-figure';
+            if (isSelected) fig.classList.add('selected');
+
+            fig.style.left = `${pos.xPct}%`;
+            fig.style.top = `${pos.yPct}%`;
+            fig.style.zIndex = String(10 + Math.round(pos.yPct) + idx);
+            fig.dataset.memberId = member.id;
+            fig.setAttribute('tabindex', '0');
+            fig.setAttribute('aria-label', `${member.name} in ${room.name}`);
+
+            fig.innerHTML = `
+              <div class="standing-figure-inner ${justPlaced ? 'pop-in' : ''}">
+                <div class="figure-actions">
+                  <button type="button" class="btn-fig-action btn-return" aria-label="Return ${member.name}" title="Return to top">✕</button>
+                </div>
+                <div class="standing-img-box">
+                  <img src="${FULL_BODY_URLS[member.id]}" alt="${member.name}" />
+                </div>
+              </div>
+            `;
+
+            const returnBtn = fig.querySelector('.btn-return');
+            returnBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+            returnBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              returnMemberToTop(member.id);
+            });
+
+            fig.addEventListener('pointerdown', (e) => {
+              if (e.target.closest('.figure-actions')) return;
+              if (e.button !== undefined && e.button !== 0) return;
+              beginPointerInteraction(e, member.id, 'room');
+            });
+
+            layerEl.appendChild(fig);
+          });
+        });
+
+        lastPlacedMemberId = null;
+      }
+
+      function updateDropHighlights() {
+        document.querySelectorAll('.room-section').forEach((sec) => {
+          sec.classList.toggle('target-ready', Boolean(selectedMemberId));
+        });
+      }
+
+      function renderAll() {
+        renderTopBar();
+        renderRooms();
+        updateDropHighlights();
+      }
+
+      /* ========================================================================
+         PLACEMENT & ROOM NAVIGATION LOGIC
+         ======================================================================== */
+      function clampPercent(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function handleMemberTap(memberId) {
+        selectedMemberId = selectedMemberId === memberId ? null : memberId;
+        renderAll();
+      }
+
+      function placeMemberInRoom(memberId, roomId, xPct = 50, yPct = 72) {
+        placements[memberId] = {
+          roomId,
+          xPct: clampPercent(xPct, 7, 93),
+          yPct: clampPercent(yPct, 24, 86)
+        };
+        lastPlacedMemberId = memberId;
+        selectedMemberId = null;
+        renderAll();
+      }
+
+      function returnMemberToTop(memberId) {
+        delete placements[memberId];
+        if (selectedMemberId === memberId) selectedMemberId = null;
+        renderAll();
+      }
+
+      function resetFamily() {
+        Object.keys(placements).forEach((key) => delete placements[key]);
+        selectedMemberId = null;
+        lastPlacedMemberId = null;
+        renderAll();
+      }
+
+      function updateActiveRoomUI(roomId) {
+        activeRoomId = roomId;
+        if (roomNavBarEl) {
+          roomNavBarEl.querySelectorAll('.room-nav-btn').forEach((btn) => {
+            const isMatch = btn.dataset.roomId === roomId;
+            btn.classList.toggle('active', isMatch);
+            btn.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
+          });
+        }
+        const idx = ROOMS.findIndex((r) => r.id === roomId);
+        if (btnScrollLeft) btnScrollLeft.disabled = idx <= 0;
+        if (btnScrollRight) btnScrollRight.disabled = idx >= ROOMS.length - 1;
+      }
+
+      function scrollToRoom(roomId, instant = false) {
+        const roomEl = document.getElementById(`room-${roomId}`);
+        if (!roomEl || !roomsScrollerEl) return;
+        const targetLeft = roomEl.offsetLeft - (roomsScrollerEl.clientWidth - roomEl.offsetWidth) / 2;
+        roomsScrollerEl.scrollTo({
+          left: Math.max(0, targetLeft),
+          behavior: instant ? 'auto' : 'smooth'
+        });
+        updateActiveRoomUI(roomId);
+      }
+
+      function detectCenteredRoom() {
+        if (!roomsScrollerEl) return;
+        const scrollerCenter = roomsScrollerEl.scrollLeft + roomsScrollerEl.clientWidth / 2;
+        let closestRoomId = ROOMS[0].id;
+        let minDistance = Infinity;
+
+        ROOMS.forEach((room) => {
+          const el = document.getElementById(`room-${room.id}`);
+          if (!el) return;
+          const elCenter = el.offsetLeft + el.offsetWidth / 2;
+          const dist = Math.abs(scrollerCenter - elCenter);
+          if (dist < minDistance) {
+            minDistance = dist;
+            closestRoomId = room.id;
+          }
+        });
+
+        if (closestRoomId !== activeRoomId) {
+          updateActiveRoomUI(closestRoomId);
+        }
+      }
+
+      roomsScrollerEl.addEventListener('scroll', detectCenteredRoom, { passive: true });
+
+      roomsScrollerEl.addEventListener('wheel', (e) => {
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && e.deltaY !== 0) {
+          e.preventDefault();
+          roomsScrollerEl.scrollLeft += e.deltaY;
+        }
+      }, { passive: false });
+
+      btnScrollLeft.addEventListener('click', () => {
+        const idx = ROOMS.findIndex((r) => r.id === activeRoomId);
+        if (idx > 0) scrollToRoom(ROOMS[idx - 1].id);
+      });
+
+      btnScrollRight.addEventListener('click', () => {
+        const idx = ROOMS.findIndex((r) => r.id === activeRoomId);
+        if (idx < ROOMS.length - 1) scrollToRoom(ROOMS[idx + 1].id);
+      });
+
+      if (roomNavBarEl) {
+        roomNavBarEl.querySelectorAll('.room-nav-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const targetRoomId = btn.dataset.roomId;
+            if (targetRoomId) scrollToRoom(targetRoomId);
+          });
+        });
+      }
+
+      document.querySelectorAll('.room-section').forEach((roomEl) => {
+        roomEl.addEventListener('click', (e) => {
+          if (!selectedMemberId) return;
+          if (e.target.closest('.standing-figure')) return;
+          const rect = roomEl.getBoundingClientRect();
+          const xPct = ((e.clientX - rect.left) / rect.width) * 100;
+          const yPct = ((e.clientY - rect.top) / rect.height) * 100;
+          placeMemberInRoom(selectedMemberId, roomEl.dataset.roomId, xPct, yPct);
+        });
+      });
+
+      /* ========================================================================
+         POINTER DRAG-AND-DROP WITH EDGE AUTO-SCROLL
+         ======================================================================== */
+      function startAutoScrollLoop() {
+        if (autoScrollRaf) return;
+        function step() {
+          if (!dragState || !dragState.isDragging || autoScrollSpeed === 0) {
+            autoScrollRaf = null;
+            return;
+          }
+          roomsScrollerEl.scrollLeft += autoScrollSpeed;
+          autoScrollRaf = requestAnimationFrame(step);
+        }
+        autoScrollRaf = requestAnimationFrame(step);
+      }
+
+      function stopAutoScrollLoop() {
+        autoScrollSpeed = 0;
+        if (autoScrollRaf) {
+          cancelAnimationFrame(autoScrollRaf);
+          autoScrollRaf = null;
+        }
+        roomsScrollerEl.classList.remove('dragging-autoscroll');
+      }
+
+      function clearDragHighlights() {
+        topBarEl.classList.remove('return-drop-hover');
+        document.querySelectorAll('.room-section.drag-over').forEach((el) => el.classList.remove('drag-over'));
+      }
+
+      function beginPointerInteraction(e, memberId, source) {
+        dragState = {
+          pointerId: e.pointerId,
+          memberId,
+          source,
+          startX: e.clientX,
+          startY: e.clientY,
+          isDragging: false,
+          ghostEl: null,
+          sourceFigEl: source === 'room' ? e.currentTarget : null
+        };
+      }
+
+      function createDragGhost(memberId, x, y) {
+        const ghost = document.createElement('div');
+        ghost.className = 'drag-ghost';
+        ghost.innerHTML = `<img src="${FULL_BODY_URLS[memberId]}" alt="" />`;
+        ghost.style.left = `${x}px`;
+        ghost.style.top = `${y}px`;
+        document.body.appendChild(ghost);
+        return ghost;
+      }
+
+      window.addEventListener('pointermove', (e) => {
+        if (!dragState || e.pointerId !== dragState.pointerId) return;
+        const dx = e.clientX - dragState.startX;
+        const dy = e.clientY - dragState.startY;
+
+        if (!dragState.isDragging) {
+          if (Math.hypot(dx, dy) < 8) return;
+          dragState.isDragging = true;
+          roomsScrollerEl.classList.add('dragging-autoscroll');
+          if (dragState.sourceFigEl) dragState.sourceFigEl.classList.add('dragging-source');
+          dragState.ghostEl = createDragGhost(dragState.memberId, e.clientX, e.clientY);
+        }
+
+        if (dragState.ghostEl) {
+          dragState.ghostEl.style.left = `${e.clientX}px`;
+          dragState.ghostEl.style.top = `${e.clientY}px`;
+        }
+
+        clearDragHighlights();
+
+        const headerRect = topBarEl.getBoundingClientRect();
+        if (e.clientY <= headerRect.bottom) {
+          topBarEl.classList.add('return-drop-hover');
+          autoScrollSpeed = 0;
+          return;
+        }
+
+        const hitEl = document.elementFromPoint(e.clientX, e.clientY);
+        const roomEl = hitEl ? hitEl.closest('.room-section') : null;
+        if (roomEl) roomEl.classList.add('drag-over');
+
+        const edgeThreshold = Math.min(95, window.innerWidth * 0.12);
+        if (e.clientX < edgeThreshold) {
+          const ratio = 1 - e.clientX / edgeThreshold;
+          autoScrollSpeed = -Math.ceil(6 + ratio * 14);
+          startAutoScrollLoop();
+        } else if (e.clientX > window.innerWidth - edgeThreshold) {
+          const ratio = 1 - (window.innerWidth - e.clientX) / edgeThreshold;
+          autoScrollSpeed = Math.ceil(6 + ratio * 14);
+          startAutoScrollLoop();
+        } else {
+          autoScrollSpeed = 0;
+        }
+      });
+
+      function finishPointerInteraction(e) {
+        if (!dragState || e.pointerId !== dragState.pointerId) return;
+        const current = dragState;
+        dragState = null;
+        stopAutoScrollLoop();
+        clearDragHighlights();
+
+        if (current.ghostEl) current.ghostEl.remove();
+        if (current.sourceFigEl) current.sourceFigEl.classList.remove('dragging-source');
+
+        if (!current.isDragging) {
+          handleMemberTap(current.memberId);
+          return;
+        }
+
+        const headerRect = topBarEl.getBoundingClientRect();
+        if (e.clientY <= headerRect.bottom) {
+          if (current.source === 'room') returnMemberToTop(current.memberId);
+          return;
+        }
+
+        const hitEl = document.elementFromPoint(e.clientX, e.clientY);
+        const roomEl = hitEl ? hitEl.closest('.room-section') : null;
+        if (roomEl) {
+          const rect = roomEl.getBoundingClientRect();
+          const xPct = ((e.clientX - rect.left) / rect.width) * 100;
+          const yPct = ((e.clientY - rect.top) / rect.height) * 100;
+          placeMemberInRoom(current.memberId, roomEl.dataset.roomId, xPct, yPct);
+        } else {
+          renderAll();
+        }
+      }
+
+      window.addEventListener('pointerup', finishPointerInteraction);
+      window.addEventListener('pointercancel', finishPointerInteraction);
+
+      btnReset.addEventListener('click', resetFamily);
+
+      /* ========================================================================
+         INITIALIZE APP
+         ======================================================================== */
+      renderAll();
+      updateActiveRoomUI(ROOMS[0].id);
+      if (!isKidsMode) {
+        renderRouletteWheel();
+      }
+    })();
+  </script>
+</body>
+</html>
